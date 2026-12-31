@@ -213,6 +213,9 @@ jobs:
     - name: Look into the packages
       run: |
         tools="$ANDROID_HOME/build-tools/37.0.0"
+        all=out/goodping-universal.apk
+        # The native parts of a package, with their checksums.
+        content() { unzip -v "$1" "lib/$2/*" | awk '/lib\// {print $7, $8}' | sort; }
         for name in arm64v8:arm64-v8a armv7:armeabi-v7a; do
           apk="out/goodping-${name%%:*}.apk"
           abi="${name##*:}"
@@ -227,7 +230,14 @@ jobs:
           for word in finalmask/whisper; do
             [ "$(unzip -p "$apk" "lib/$abi/libgojni.so" | grep -ac "$word" || true)" -gt 0 ]
           done
+          content "$all" "$abi"
+          [ "$(content "$all" "$abi")" = "$(content "$apk" "$abi")" ]
         done
+        # One for both, and nothing for computers.
+        ls -l "$all"
+        "$tools/apksigner" verify --print-certs "$all" | head -n 2
+        "$tools/aapt2" dump badging "$all" | grep -E "^(package|native-code|alt-native-code)"
+        [ "$(unzip -l "$all" | grep -oE 'lib/[^/]+/' | sort -u | xargs)" = "lib/arm64-v8a/ lib/armeabi-v7a/" ]
 
     - name: Release
       env:

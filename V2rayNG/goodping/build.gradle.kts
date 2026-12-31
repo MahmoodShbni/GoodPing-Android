@@ -42,7 +42,8 @@ android {
                 reset()
                 // Phones and tablets have no others.
                 include(*providers.gradleProperty("ABI_FILTERS").getOrElse("arm64-v8a;armeabi-v7a").split(';').toTypedArray())
-                isUniversalApk = false
+                // And one package for both of them, for whoever doesn't know which one a phone needs.
+                isUniversalApk = !providers.gradleProperty("ABI_FILTERS").isPresent
             }
         }
     }
@@ -134,10 +135,15 @@ androidComponents {
             val name = when (output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier) {
                 "arm64-v8a" -> "arm64v8"
                 "armeabi-v7a" -> "armv7"
+                null -> "universal"
                 else -> "test"
             }
             output.outputFileName.set("goodping-$name.apk")
         }
+    }
+    // The package for all would hold what the libraries have for computers as well.
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll("**/x86/**", "**/x86_64/**")
     }
 }
 
