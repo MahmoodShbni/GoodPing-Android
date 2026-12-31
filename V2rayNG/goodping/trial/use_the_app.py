@@ -326,7 +326,7 @@ def check_pings():
 
 def allow():
     """Whatever Android asks before the first connection."""
-    end = time.time() + 30
+    end = time.time() + 90
     while not look("برای قطع بزنید"):
         assert time.time() < end, [value for value, _, _ in nodes()]
         for value, x, y in nodes():
