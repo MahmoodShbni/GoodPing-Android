@@ -35,14 +35,19 @@ class TunnelClient(private val context: Context) {
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            Log.i("GoodPing", "the VPN can be asked")
             service = Messenger(binder)
             if (mustStop) hangUp()
             send(TunnelService.HELLO) { replyTo = me }
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            // Its process has ended, and with it the connection. Android brings it back, but takes its time.
+            // Its process has ended, and with it the connection. Android brings it back, but takes its time,
+            // and this binding doesn't always come back along with it.
+            Log.w("GoodPing", "the process of the VPN has ended")
             service = null
+            context.unbindService(this)
+            bind()
             val last = _state.value ?: return
             when (last.status) {
                 Status.On -> start(last.name)
@@ -62,10 +67,14 @@ class TunnelClient(private val context: Context) {
         if (!isOpen) {
             session = 0
             mustStop = false
-            isOpen = context.bindService(
-                TunnelService.intent(context, TunnelService.WATCH), connection, Context.BIND_AUTO_CREATE
-            )
+            bind()
         }
+    }
+
+    private fun bind() {
+        isOpen = context.bindService(
+            TunnelService.intent(context, TunnelService.WATCH), connection, Context.BIND_AUTO_CREATE
+        )
     }
 
     fun close() {

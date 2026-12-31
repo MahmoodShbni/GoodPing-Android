@@ -554,7 +554,7 @@ def print_threads():
     for block in text.split("\n\n"):
         if re.search(r"goodping|libv2ray|TProxy", block) and block.startswith('"'):
             print(block[:2500])
-    print(shell(f"debuggerd -b {process} 2>&1", timeout=60)[:20000])
+    print(shell(f"debuggerd -b {process} 2>&1", timeout=60)[:6000])
 
 
 def check_faults():
@@ -729,7 +729,8 @@ def main():
         check()
     # What fails here leaves the rest to be tried as well.
     failed = []
-    for check in (check_faults, check_loading):
+    for check in (check_secrets, check_other_servers, check_settings, check_apps, check_outside, check_loading,
+                  check_ends, check_update, check_faults, check_start_of_the_device, check_logout):
         try:
             check()
         except Exception:
@@ -738,7 +739,7 @@ def main():
             print_threads()
             log = adb("logcat", "-d", timeout=120, check=False).splitlines()
             print("\n".join([line[:300] for line in log if re.search(
-                r" GoodPing|ActivityManager: .*(goodping|crash)|FATAL|AndroidRuntime: .*goodping", line)][-25:]))
+                r" GoodPing|ActivityManager: (Start proc|Process|Scheduling).*goodping|FATAL|AndroidRuntime: .*goodping", line)][-40:]))
             picture(f"failed-{check.__name__}")
             failed.append(check.__name__)
     assert not failed, failed
