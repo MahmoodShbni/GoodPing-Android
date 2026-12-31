@@ -1,7 +1,8 @@
 package com.goodping.vpn.tunnel
 
 import android.annotation.SuppressLint
-import android.app.Service
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +17,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import com.goodping.vpn.BuildConfig
@@ -80,7 +82,8 @@ class TunnelService : VpnService() {
             stop(System.currentTimeMillis())
             return START_NOT_STICKY
         }
-        // A null intent: Android had to end the process. Its own action: the VPN that is always on.
+        if (intent?.action == KEEP && running?.isActive == true) return START_STICKY
+        // A null intent, or that of the alarm: the process has ended before the connection. Its own action: the VPN that is always on.
         val byUser = intent?.action == CONNECT
         start(if (byUser) intent.getLongExtra(SESSION, 0) else System.currentTimeMillis(), byUser)
         return START_STICKY
@@ -164,7 +167,30 @@ class TunnelService : VpnService() {
         }
     }
 
+    /**
+     * An alarm that starts the service should its process end. Android doesn't always do that for a VPN:
+     * once the tunnel is gone it lets go of the service, before it finds that the process is gone too.
+     * It comes when the device is awake anyway, and is over when the device is.
+     */
+    private fun keep(on: Boolean) {
+        val start = intent(this, KEEP)
+        val alarm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(this, 0, start, PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            PendingIntent.getService(this, 0, start, PendingIntent.FLAG_IMMUTABLE)
+        }
+        val alarms = getSystemService(AlarmManager::class.java)
+        if (on) {
+            alarms.setInexactRepeating(
+                AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + KEEP_EVERY, KEEP_EVERY, alarm
+            )
+        } else {
+            alarms.cancel(alarm)
+        }
+    }
+
     private fun end(session: Long, failure: Failure?) {
+        keep(false)
         val wasOn = tunnel.status == Status.On
         show(Tunnel(session = session, name = tunnel.name, failure = failure))
         if (clients.isEmpty() && failure != null && failure != Failure.Account) {
@@ -200,6 +226,7 @@ class TunnelService : VpnService() {
         try {
             if (!byUser) reachServer()
             show(tunnel.copy(status = Status.On, proxy = proxy))
+            keep(true)
             Log.i(TAG, "connected")
             launch { watchAccount(proxy) }
             for (change in changes) {
@@ -380,6 +407,7 @@ class TunnelService : VpnService() {
 
         internal const val CONNECT = "com.goodping.vpn.CONNECT"
         internal const val STOP = "com.goodping.vpn.STOP"
+        internal const val KEEP = "com.goodping.vpn.KEEP"
         internal const val WATCH = "com.goodping.vpn.WATCH"
         internal const val SESSION = "session"
 
@@ -394,6 +422,7 @@ class TunnelService : VpnService() {
         private const val PATIENCE = 20_000L
         private const val SETTLING = 1_000L
         private const val CHECK_EVERY = 60_000L
+        private const val KEEP_EVERY = 5 * 60_000L
 
         /** In seconds. The open app asks more often. */
         private const val ASK_EVERY = 15 * 60

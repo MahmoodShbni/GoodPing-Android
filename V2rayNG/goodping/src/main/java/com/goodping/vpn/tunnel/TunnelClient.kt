@@ -42,8 +42,8 @@ class TunnelClient(private val context: Context) {
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            // Its process has ended, and with it the connection. Android brings it back, but takes its time,
-            // and this binding doesn't always come back along with it.
+            // Its process has ended, and with it the connection. Android sees first that the tunnel is gone,
+            // drops the service because of that, and then doesn't bring back this binding either.
             Log.w("GoodPing", "the process of the VPN has ended")
             service = null
             context.unbindService(this)
