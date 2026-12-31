@@ -363,10 +363,10 @@ def check_secrets():
     assert not mine, mine[:5]
     config = shell(f"cat /data/data/{APP}/no_backup/tunnel.yaml")
     port = re.search(r"port: (\d+)", config).group(1)
-    if SDK >= 29:
-        code = shell(f"curl -s -m 5 -o /dev/null -w '%{{http_connect}}' -x http://127.0.0.1:{port} https://www.gstatic.com/generate_204")
-        say(f"the local proxy without its password: {code}")
-        assert code.strip() == "407", code
+    request = r"CONNECT www.gstatic.com:443 HTTP/1.1\r\nHost: www.gstatic.com:443\r\n\r\n"
+    answer = shell(f"printf '{request}' | timeout 5 nc -w 3 127.0.0.1 {port} 2>&1 | head -n 1").strip()
+    say(f"the local proxy without its password: {answer}")
+    assert "407" in answer, answer
 
 
 def check_other_servers():
