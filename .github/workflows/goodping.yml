@@ -1,8 +1,11 @@
 name: GoodPing VPN for Android
 
-# Builds the app for phones and tablets, tests it on emulators, and puts the packages into the
-# release of its version: v1.0 for the appVersion 1.0 in V2rayNG/goodping/build.gradle.kts.
-# A later build of the same version takes the place of the files there.
+# Builds the app for phones and tablets, and puts the packages into the release of its version: v1.0
+# for the appVersion 1.0 in V2rayNG/goodping/build.gradle.kts. A later build of the same version takes
+# the place of the files there.
+#
+# With [emulator] in the message of the commit, or the box ticked under "Run workflow", it also uses the
+# app on two emulators first. That takes half an hour of the free minutes instead of ten.
 
 on:
   push:
@@ -16,6 +19,11 @@ on:
       - 'compile-*.sh'
       - '.github/workflows/goodping.yml'
   workflow_dispatch:
+    inputs:
+      emulator:
+        description: Use the app on emulators first
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,6 +37,8 @@ jobs:
     name: Android
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      EMULATOR: ${{ inputs.emulator || contains(github.event.head_commit.message, '[emulator]') }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -106,19 +116,20 @@ jobs:
     # What the emulators use has been tested already when nothing in it is new.
     - name: Find the last trial
       id: trial
+      if: env.EMULATOR == 'true'
       uses: actions/cache/restore@v5
       with:
         path: trial
         key: trial-${{ hashFiles('V2rayNG/goodping/src/**', 'V2rayNG/goodping/*.*', 'V2rayNG/gradle/**', 'V2rayNG/*.kts') }}-${{ steps.native.outputs.cache-primary-key }}
 
     - name: Test the logic
-      if: steps.trial.outputs.cache-hit != 'true'
+      if: env.EMULATOR != 'true' || steps.trial.outputs.cache-hit != 'true'
       working-directory: V2rayNG
       run: ./gradlew --console=plain :goodping:testDebugUnitTest
 
     # The release, and the one after it, with an API that runs on this computer.
     - name: Build the trial
-      if: steps.trial.outputs.cache-hit != 'true'
+      if: env.EMULATOR == 'true' && steps.trial.outputs.cache-hit != 'true'
       working-directory: V2rayNG
       run: |
         for version in "$GOODPING_VERSION" 1.1; do
@@ -127,7 +138,7 @@ jobs:
         done
 
     - name: Keep the trial
-      if: steps.trial.outputs.cache-hit != 'true'
+      if: env.EMULATOR == 'true' && steps.trial.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
         path: trial
@@ -144,23 +155,25 @@ jobs:
 
     # The emulator needs a disk of its own.
     - name: Make room
+      if: env.EMULATOR == 'true'
       run: |
         sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell "$ANDROID_HOME"/ndk*
         df -h /home/runner | tail -n 1
 
     - name: Use the app on Android 15
+      if: env.EMULATOR == 'true'
       timeout-minutes: 25
       run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
 
     # The oldest that the app is for.
     - name: Use the app on Android 7
-      if: ${{ !cancelled() }}
+      if: ${{ env.EMULATOR == 'true' && !cancelled() }}
       timeout-minutes: 25
       run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
 
     # Pictures of the screens, to look at from the log.
     - name: Print the pictures
-      if: always()
+      if: ${{ env.EMULATOR == 'true' && !cancelled() }}
       run: |
         for file in pictures/*.png; do
           [ -s "$file" ] || continue

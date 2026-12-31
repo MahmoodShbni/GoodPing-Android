@@ -11,15 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,7 +71,7 @@ internal fun AppsScreen(screen: Screen, model: AppModel) {
     val installed by produceState<List<InstalledApp>?>(null) {
         value = withContext(Dispatchers.IO) { findApps(context, first) }
     }
-    Column(PageWidth.fillMaxHeight().imePadding()) {
+    Column(PageWidth.fillMaxHeight().navigationBarsPadding().imePadding()) {
         BackTitle(stringResource(R.string.apps_screen)) { model.goBack() }
         Column(Modifier.padding(horizontal = 20.dp)) {
             Tabs(
@@ -107,7 +105,6 @@ internal fun AppsScreen(screen: Screen, model: AppModel) {
 private fun AppList(installed: List<InstalledApp>?, chosen: Set<String>, onToggle: (String) -> Unit) {
     val query = rememberTextFieldState()
     val search = stringResource(R.string.search)
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column {
         Field(
             state = query,
@@ -123,7 +120,7 @@ private fun AppList(installed: List<InstalledApp>?, chosen: Set<String>, onToggl
         Gap(10.dp)
         val wanted = query.text.trim()
         val shown = installed?.filter { it.name.contains(wanted, true) || it.packageName.contains(wanted, true) }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp + bottom)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
             when {
                 shown == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() } }
                 shown.isEmpty() -> item {

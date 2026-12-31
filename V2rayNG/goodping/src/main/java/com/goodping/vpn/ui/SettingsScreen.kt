@@ -63,14 +63,14 @@ import java.time.ZoneId
 
 @Composable
 internal fun SettingsScreen(screen: Screen, model: AppModel) {
-    Column(PageWidth.fillMaxHeight()) {
+    // The list ends above the buttons of Android, which are hard to see on top of it.
+    Column(PageWidth.fillMaxHeight().navigationBarsPadding()) {
         BackTitle(stringResource(R.string.settings)) { model.goBack() }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)
-                .navigationBarsPadding(),
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
         ) {
             DaysCard(screen)
             Gap(14.dp)
