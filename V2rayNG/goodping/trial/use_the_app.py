@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -97,7 +98,6 @@ def wait(*texts, seconds=30, whole=False):
         if found:
             return found
         if time.time() > end:
-            picture("failed")
             raise AssertionError(f"not on the screen: {texts}\nbut: {[value for value, _, _ in nodes()]}")
 
 
@@ -149,8 +149,8 @@ class Api:
     slow = False
     blocked = False
     used = 58 * GIGA
-    expire = int(time.time()) + 17 * 86400 + 3600
-    version = "1.0"
+    renewed = expire = int(time.time()) + 17 * 86400 + 3600
+    installed = version = "1.0"
     required = False
     asked = 0
 
@@ -283,6 +283,36 @@ def seen(since=0):
 
 # ---------- What a person does ----------
 
+def ready(connected):
+    """The home screen, with or without a connection, whatever has been before."""
+    Api.slow, Api.blocked, Api.required, Api.version = False, False, False, Api.installed
+    Api.expire = Api.renewed
+    shell("cmd statusbar collapse")
+    open_app()
+    end = time.time() + 90
+    while True:
+        shown = {value: (x, y) for value, x, y in nodes()}
+        if "تست پینگ همه" in shown:
+            break
+        assert time.time() < end, shown
+        for button in ("بستن", "انصراف", "بعداً آپدیت می‌کنم", "ادامه با اطلاعات قبلی"):
+            if button in shown:
+                shell("input tap {} {}".format(*shown[button]))
+                break
+        else:
+            if "برگشت" in shown:
+                shell("input keyevent 4")
+        time.sleep(1)
+    if connected and "اتصال" in shown:
+        tap("VIP", whole=True)
+        tap("VIP-Germany")
+        tap("اتصال", whole=True)
+    if not connected and "اتصال" not in shown:
+        tap("قطع اتصال", "لغو اتصال", whole=True)
+    wait("برای قطع بزنید" if connected else "برای اتصال بزنید", "سرور دیگری", "دوباره", seconds=60)
+    wait_vpn(connected)
+
+
 def check_login():
     say("the first start")
     Api.slow = True
@@ -366,7 +396,7 @@ def check_secrets():
     say("what others could find")
     found = shell(f"grep -rl -e 10.0.2.2 -e {ID} /data/data/{APP} /data/user_de/0/{APP} 2>/dev/null")
     assert not found.strip(), found
-    log = adb("logcat", "-d", timeout=120)
+    log = adb("logcat", "-d", timeout=120, check=False)
     mine = [line for line in log.splitlines() if ID in line or "10.0.2.2" in line and "GoodPing" in line]
     assert not mine, mine[:5]
     config = shell(f"cat /data/data/{APP}/no_backup/tunnel.yaml")
@@ -378,6 +408,7 @@ def check_secrets():
 
 
 def check_other_servers():
+    ready(True)
     say("a server that is silent")
     tap("VIP-Silent")
     wait("این سرور جواب نمی‌دهد", seconds=45)
@@ -400,6 +431,7 @@ def check_other_servers():
 
 
 def check_settings():
+    ready(True)
     say("the settings")
     tap("تنظیمات", whole=True)
     wait("روزهای باقی‌مانده")
@@ -411,11 +443,10 @@ def check_settings():
 
 
 def check_apps():
+    ready(True)
     say("only one app through the VPN")
-    for _ in range(4):
-        if look("انتخاب برنامه‌ها"):
-            break
-        shell("input swipe 500 800 500 1500 300")
+    tap("تنظیمات", whole=True)
+    scroll_to("انتخاب برنامه‌ها")
     tap("انتخاب برنامه‌ها")
     wait("همه‌ی برنامه‌های گوشی")
     picture("11-apps-all")
@@ -438,6 +469,7 @@ def check_apps():
     say("the others go past it")
 
     tap("تنظیمات", whole=True)
+    scroll_to("انتخاب برنامه‌ها")
     tap("انتخاب برنامه‌ها")
     tap("همه جز این‌ها", whole=True)
     shell("input keyevent 4")
@@ -447,6 +479,7 @@ def check_apps():
     before = len(seen())
     assert "204" in ask_web() and len(seen(before)) > 0
     tap("تنظیمات", whole=True)
+    scroll_to("انتخاب برنامه‌ها")
     tap("انتخاب برنامه‌ها")
     tap("همه", whole=True)
     shell("input keyevent 4")
@@ -455,6 +488,7 @@ def check_apps():
 
 
 def check_outside():
+    ready(True)
     say("the notification")
     shell("input keyevent 3")
     time.sleep(1)
@@ -498,6 +532,7 @@ def pid(process):
 
 
 def check_faults():
+    ready(True)
     say("the process of the VPN is killed")
     before = pid(":vpn")
     shell(f"kill -9 {before}")
@@ -530,9 +565,8 @@ def check_faults():
 
 
 def check_loading():
+    ready(False)
     say("the loading screen")
-    tap("قطع اتصال", whole=True)
-    wait("برای اتصال بزنید")
     Api.slow = True
     shell("input keyevent 3")
     time.sleep(11)
@@ -544,9 +578,8 @@ def check_loading():
 
 
 def check_ends():
+    ready(True)
     say("a banned account")
-    tap("اتصال", whole=True)
-    wait("برای قطع بزنید")
     Api.blocked = True
     tap("تنظیمات", whole=True)
     wait("حساب شما مسدود شده است")
@@ -561,7 +594,7 @@ def check_ends():
     tap("اتصال", whole=True)
     wait("برای قطع بزنید")
     shell("input keyevent 3")
-    expire, Api.expire = Api.expire, int(time.time()) - 60
+    Api.expire = int(time.time()) - 60
     # By itself the VPN asks only every quarter of an hour. The app does it when it is opened again.
     time.sleep(11)
     open_app()
@@ -569,13 +602,14 @@ def check_ends():
     wait_vpn(False)
     picture("17-time-over")
     tap("بستن", whole=True)
-    Api.expire = expire
+    Api.expire = Api.renewed
     tap("اتصال", whole=True)
     wait("برای قطع بزنید")
     say("renewed, and connected again")
 
 
 def check_update():
+    ready(False)
     say("a newer version")
     Api.version = "1.1"
     if SDK >= 26:
@@ -600,6 +634,7 @@ def check_update():
         assert time.time() < end, "the update isn't installed"
         time.sleep(1)
     say("1.1 is installed")
+    Api.installed = "1.1"
     shell("input keyevent 3")
     open_app()
     wait("VIP-Germany", seconds=30)
@@ -619,11 +654,7 @@ def check_update():
 
 def check_start_of_the_device():
     say("a start of the device")
-    open_app()
-    wait("VIP-Germany", seconds=30)
-    if look("برای اتصال بزنید"):
-        tap("اتصال", whole=True)
-    wait("برای قطع بزنید")
+    ready(True)
     tap("تنظیمات", whole=True)
     scroll_to("اتصال خودکار")
     tap("اتصال خودکار")
@@ -646,6 +677,7 @@ def check_start_of_the_device():
 
 
 def check_logout():
+    ready(True)
     say("the logout")
     tap("خروج از حساب")
     wait("از حساب خارج می‌شوید؟")
@@ -669,10 +701,20 @@ def main():
     reach()
     adb("install", "-r", APK, timeout=180)
     adb("logcat", "-c")
-    for check in (check_login, check_pings, check_connection, check_secrets, check_other_servers, check_settings,
-                  check_apps, check_outside, check_faults, check_loading, check_ends, check_update,
-                  check_start_of_the_device, check_logout):
+    for check in (check_login, check_pings, check_connection):
         check()
+    # What fails here leaves the rest to be tried as well.
+    failed = []
+    for check in (check_secrets, check_other_servers, check_settings, check_apps, check_outside, check_faults,
+                  check_loading, check_ends, check_update, check_start_of_the_device, check_logout):
+        try:
+            check()
+        except Exception:
+            say(f"FAILED {check.__name__}")
+            traceback.print_exc(limit=2)
+            picture(f"failed-{check.__name__}")
+            failed.append(check.__name__)
+    assert not failed, failed
     say("all of it works")
 
 
