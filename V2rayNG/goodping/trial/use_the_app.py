@@ -249,7 +249,10 @@ assert server.poll() is None, open("server.log").read()
 
 # Echo talks in pings, which the network of the emulator doesn't carry: its server is on the device.
 with open("echo.json", "w") as file:
-    json.dump({"log": {"loglevel": "warning"}, "inbounds": [inbound(53, "echo")], "outbounds": [{"protocol": "freedom"}]}, file)
+    json.dump({"log": {"loglevel": "warning"}, "inbounds": [inbound(53, "echo")],
+               # The DNS of the emulator, as Android has no resolv.conf.
+               "dns": {"servers": ["10.0.2.3"]},
+               "outbounds": [{"protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}}]}, file)
 
 
 def start_echo():
