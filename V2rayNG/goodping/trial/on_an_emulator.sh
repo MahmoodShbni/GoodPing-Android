@@ -20,6 +20,8 @@ tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 image="system-images;android-$level;google_apis;x86_64"
 yes 2> /dev/null | "$tools/sdkmanager" --install emulator "$image" > /dev/null || true
 echo no | "$tools/avdmanager" create avd -n "trial$level" -k "$image" -d pixel_5 --force > /dev/null
+sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/trial$level.avd/config.ini"
+echo 'disk.dataPartition.size=4G' >> "$ANDROID_AVD_HOME/trial$level.avd/config.ini"
 nohup "$ANDROID_HOME/emulator/emulator" -avd "trial$level" -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect -memory 3072 > "emulator$level.log" 2>&1 &
 emulator=$!
@@ -29,7 +31,9 @@ stop() {
   kill -9 "$emulator" 2> /dev/null || true
 }
 trap stop EXIT
-timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
+sleep 10
+kill -0 "$emulator" || { tail -n 50 "emulator$level.log"; exit 1; }
+timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
   || { tail -n 50 "emulator$level.log"; exit 1; }
 
 work="$(mktemp -d)"

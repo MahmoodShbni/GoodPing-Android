@@ -352,13 +352,22 @@ class TunnelService : VpnService() {
     }
 
     private fun tearDown() {
-        core?.let { runCatching(it::stop) }
+        core?.let { quietly { it.stop() } }
         core = null
         device?.let {
-            runCatching { TProxyService.TProxyStopService() }
-            runCatching(it::close)
+            quietly { TProxyService.TProxyStopService() }
+            quietly { it.close() }
         }
         device = null
+    }
+
+    /** One part that fails must not keep the others from ending. */
+    private inline fun quietly(what: () -> Unit) {
+        try {
+            what()
+        } catch (e: Exception) {
+            Log.w(TAG, "a part doesn't end: ${e.javaClass.simpleName}")
+        }
     }
 
     companion object {

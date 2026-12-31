@@ -40,18 +40,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +87,7 @@ import com.goodping.vpn.model.Page
 import com.goodping.vpn.model.Popup
 import com.goodping.vpn.model.Screen
 import com.goodping.vpn.tunnel.Status
+import kotlinx.coroutines.flow.drop
 import com.goodping.vpn.model.Row as ServerRow
 
 /** @param quit puts the app away for good. */
@@ -153,7 +156,10 @@ internal fun BackTitle(title: String, onBack: () -> Unit) {
 
 @Composable
 private fun LoginScreen(screen: Screen, model: AppModel) {
-    var text by rememberSaveable { mutableStateOf("") }
+    val text = rememberTextFieldState()
+    LaunchedEffect(text) {
+        snapshotFlow { text.text.toString() }.drop(1).collect { model.clearLoginError() }
+    }
     BoxWithConstraints(PageWidth.navigationBarsPadding().imePadding()) {
         Column(
             modifier = Modifier
@@ -177,14 +183,10 @@ private fun LoginScreen(screen: Screen, model: AppModel) {
             Text(stringResource(R.string.email), fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Gap(8.dp)
             Field(
-                text = text,
-                onChange = {
-                    text = it
-                    model.clearLoginError()
-                },
+                state = text,
                 label = stringResource(R.string.email),
                 options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Go),
-                actions = KeyboardActions(onGo = { model.login(text) }),
+                onDone = { model.login(text.text.toString()) },
                 direction = LayoutDirection.Ltr,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
             )
@@ -195,37 +197,38 @@ private fun LoginScreen(screen: Screen, model: AppModel) {
             Gap(16.dp)
             PrimaryButton(
                 text = stringResource(if (screen.isLoggingIn) R.string.logging_in else R.string.login),
-                onClick = { model.login(text) },
+                onClick = { model.login(text.text.toString()) },
                 enabled = !screen.isLoggingIn,
             )
         }
     }
 }
 
-/** @param before something in front of the text. */
+/**
+ * @param onDone for the button of the keyboard.
+ * @param before something in front of the text.
+ */
 @Composable
 internal fun Field(
-    text: String,
-    onChange: (String) -> Unit,
+    state: TextFieldState,
     label: String,
     options: KeyboardOptions,
-    actions: KeyboardActions,
     direction: LayoutDirection,
     modifier: Modifier = Modifier,
+    onDone: (() -> Unit)? = null,
     hint: String = "",
     before: @Composable () -> Unit = {},
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
         BasicTextField(
-            value = text,
-            onValueChange = onChange,
+            state = state,
             modifier = modifier.semantics { contentDescription = label },
             textStyle = LocalTextStyle.current.copy(color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium),
             keyboardOptions = options,
-            keyboardActions = actions,
-            singleLine = true,
+            onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
+            lineLimits = TextFieldLineLimits.SingleLine,
             cursorBrush = SolidColor(Palette.Accent),
-            decorationBox = { field ->
+            decorator = { field ->
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
@@ -238,7 +241,7 @@ internal fun Field(
                 ) {
                     before()
                     Box(Modifier.weight(1f)) {
-                        if (text.isEmpty() && hint.isNotEmpty()) Text(hint, color = Palette.Muted)
+                        if (state.text.isEmpty() && hint.isNotEmpty()) Text(hint, color = Palette.Muted)
                         field()
                     }
                 }

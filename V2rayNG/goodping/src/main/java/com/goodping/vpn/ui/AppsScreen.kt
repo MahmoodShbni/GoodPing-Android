@@ -25,17 +25,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -108,17 +105,15 @@ internal fun AppsScreen(screen: Screen, model: AppModel) {
 /** @param installed null while they are being looked for. */
 @Composable
 private fun AppList(installed: List<InstalledApp>?, chosen: Set<String>, onToggle: (String) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val query = rememberTextFieldState()
     val search = stringResource(R.string.search)
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column {
         Field(
-            text = query,
-            onChange = { query = it },
+            state = query,
             label = search,
             hint = search,
             options = KeyboardOptions(imeAction = ImeAction.Search),
-            actions = KeyboardActions.Default,
             direction = LayoutDirection.Rtl,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(48.dp),
         ) {
@@ -126,7 +121,8 @@ private fun AppList(installed: List<InstalledApp>?, chosen: Set<String>, onToggl
             Space(8.dp)
         }
         Gap(10.dp)
-        val shown = installed?.filter { it.name.contains(query.trim(), true) || it.packageName.contains(query.trim(), true) }
+        val wanted = query.text.trim()
+        val shown = installed?.filter { it.name.contains(wanted, true) || it.packageName.contains(wanted, true) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp + bottom)) {
             when {
                 shown == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() } }

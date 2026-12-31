@@ -49,7 +49,7 @@ jobs:
     # The native parts only change along with their sources. Until then the last ones are used.
     - name: Find the last native parts
       id: native
-      uses: actions/cache@v5
+      uses: actions/cache/restore@v5
       with:
         path: |
           V2rayNG/app/libs
@@ -76,8 +76,19 @@ jobs:
         cp -r libs/* V2rayNG/app/libs/
         find V2rayNG/app/libs server -type f -printf '%s %p\n'
 
+    # At once, so that they stay when something later fails.
+    - name: Keep the native parts
+      if: steps.native.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          V2rayNG/app/libs
+          server
+        key: ${{ steps.native.outputs.cache-primary-key }}
+
     - name: Find the last downloads of Gradle
-      uses: actions/cache@v5
+      id: gradle
+      uses: actions/cache/restore@v5
       with:
         path: |
           ~/.gradle/caches/modules-2
@@ -91,6 +102,15 @@ jobs:
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
         ./gradlew --console=plain :goodping:testDebugUnitTest
+
+    - name: Keep the downloads of Gradle
+      if: steps.gradle.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper
+        key: ${{ steps.gradle.outputs.cache-primary-key }}
 
     # Android installs an update only when it is signed with the same key. That key is in the secrets.
     - name: Prepare the key
@@ -149,6 +169,12 @@ jobs:
           ./gradlew --console=plain :goodping:assembleTrial -PABI_FILTERS=x86_64 -PAPP_VERSION="$version"
           mkdir -p "../trial/$version" && cp goodping/build/outputs/apk/trial/*.apk "../trial/$version/"
         done
+
+    # The emulator needs a disk of its own.
+    - name: Make room
+      run: |
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell "$ANDROID_HOME"/ndk*
+        df -h /home/runner | tail -n 1
 
     - name: Use the app on Android 15
       timeout-minutes: 25
