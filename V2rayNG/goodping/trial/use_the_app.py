@@ -20,9 +20,8 @@ from urllib.parse import parse_qs, urlparse
 APK, NEWER_APK, XRAY, PICTURES = sys.argv[1:5]
 APP = "com.goodping.vpn"
 ID = "01234567-89ab-cdef-0123-456789abcdef"
-# For this trial only: the key of the server, and the public one that goes with it for the app.
-SERVER_MASK = {"key": "Z29vZHBpbmctdHJpYWwta2V5LW9mLTMyLWJ5dGVzISE", "domain": "cdn.example.net"}
-APP_MASK = {"key": "u2IU7ZqjX1lGCq7820WfAV5pjIBzBfFEzY-lP7LX3io", "domain": "cdn.example.net"}
+# Without a key: the server of the trial makes a new one at each start, unlike those with V2bX.
+MASK = {"domain": "cdn.example.net"}
 GIGA = 1 << 30
 os.makedirs(PICTURES, exist_ok=True)
 
@@ -159,7 +158,7 @@ class Api:
 def config(kind, name, address, port, mask=None):
     stream = {"network": "raw"}
     if mask:
-        stream["finalmask"] = {"tcp": [{"type": mask, "settings": APP_MASK}]}
+        stream["finalmask"] = {"tcp": [{"type": mask, "settings": MASK}]}
     return {
         "type": kind, "remarks": name, "inbounds": [{"port": 10808}],
         "outbounds": [
@@ -234,7 +233,7 @@ for port in (18080, 18081, 18082):
 def inbound(port, mask=None):
     stream = {"network": "raw"}
     if mask:
-        stream["finalmask"] = {"tcp": [{"type": mask, "settings": SERVER_MASK}]}
+        stream["finalmask"] = {"tcp": [{"type": mask, "settings": MASK}]}
     return {"listen": "0.0.0.0", "port": port, "protocol": "vless", "streamSettings": stream,
             "settings": {"clients": [{"id": ID}], "decryption": "none"}}
 
