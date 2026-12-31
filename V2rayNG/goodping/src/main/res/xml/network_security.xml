@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page with the other address of the API may also name one without HTTPS. Updates come over
+     HTTPS only, see PackageUpdater. Certificates that someone has added to the device don't count. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

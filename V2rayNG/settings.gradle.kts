@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "v2rayNG"
 include(":app")
+
+// GoodPing VPN, made from the app above.
+include(":goodping")

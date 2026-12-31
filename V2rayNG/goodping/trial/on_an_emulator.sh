@@ -1,0 +1,37 @@
+#!/bin/bash
+# Starts an emulator with the given Android, and has use_the_app.py use the app on it.
+#
+#   on_an_emulator.sh API_LEVEL APK NEWER_APK XRAY
+set -o errexit
+set -o nounset
+set -o pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+level="$1" apk="$(realpath "$2")" newer="$(realpath "$3")" xray="$(realpath "$4")"
+chmod 755 "$xray"
+pictures="$PWD/pictures"
+
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+sudo udevadm control --reload-rules
+sudo udevadm trigger --name-match=kvm
+
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+image="system-images;android-$level;google_apis;x86_64"
+yes 2> /dev/null | "$tools/sdkmanager" --install emulator "$image" > /dev/null || true
+echo no | "$tools/avdmanager" create avd -n "trial$level" -k "$image" -d pixel_5 --force > /dev/null
+nohup "$ANDROID_HOME/emulator/emulator" -avd "trial$level" -no-window -no-audio -no-boot-anim -no-snapshot \
+  -gpu swiftshader_indirect -memory 3072 > "emulator$level.log" 2>&1 &
+emulator=$!
+stop() {
+  adb emu kill > /dev/null 2>&1 || true
+  sleep 5
+  kill -9 "$emulator" 2> /dev/null || true
+}
+trap stop EXIT
+timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
+  || { tail -n 50 "emulator$level.log"; exit 1; }
+
+work="$(mktemp -d)"
+cd "$work"
+python3 -u "$here/use_the_app.py" "$apk" "$newer" "$xray" "$pictures"

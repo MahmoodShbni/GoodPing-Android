@@ -1,0 +1,661 @@
+#!/usr/bin/env python3
+"""Uses the trial build of GoodPing VPN on the one device that adb sees, as a person would.
+
+    use_the_app.py APK NEWER_APK XRAY PICTURES
+
+The API that the app asks runs here, and so does the server: XRAY is what "compile-xray-whisper.sh
+server" builds. The device has to be an emulator, where 10.0.2.2 is this computer.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import xml.etree.ElementTree as ET
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+APK, NEWER_APK, XRAY, PICTURES = sys.argv[1:5]
+APP = "com.goodping.vpn"
+ID = "01234567-89ab-cdef-0123-456789abcdef"
+MASK = {"key": "a key for the trial", "domain": "cdn.example.net"}
+GIGA = 1 << 30
+os.makedirs(PICTURES, exist_ok=True)
+
+
+# ---------- The device ----------
+
+def adb(*args, check=True, timeout=60):
+    result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    if check and result.returncode:
+        raise RuntimeError(f"adb {args}: {result.stdout.decode()} {result.stderr.decode()}")
+    return result.stdout.decode(errors="replace")
+
+
+def shell(command, check=False, timeout=60):
+    return adb("shell", command, check=check, timeout=timeout)
+
+
+SDK = int(shell("getprop ro.build.version.sdk"))
+started = time.time()
+
+
+def say(text):
+    print(f"[{time.time() - started:5.0f} s] {text}", flush=True)
+
+
+def picture(name):
+    file = f"{PICTURES}/{SDK}-{name}.png"
+    with open(file, "wb") as output:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=output, timeout=60)
+
+
+def nodes():
+    """What is on the screen: the text or the description of each element, and its middle."""
+    for _ in range(5):
+        shell("rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml")
+        text = shell("cat /data/local/tmp/ui.xml")
+        if text.startswith("<?xml"):
+            break
+        time.sleep(0.5)
+    else:
+        return []
+    found = []
+    for node in ET.fromstring(text).iter("node"):
+        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        for value in {node.get("text"), node.get("content-desc")} - {"", None}:
+            found.append((value, (x1 + x2) // 2, (y1 + y2) // 2))
+    return found
+
+
+def look(*texts, whole=False):
+    """The first element with one of the texts."""
+    for value, x, y in nodes():
+        if any(value == text if whole else text in value for text in texts):
+            return value, x, y
+    return None
+
+
+def wait(*texts, seconds=30, whole=False):
+    end = time.time() + seconds
+    while True:
+        found = look(*texts, whole=whole)
+        if found:
+            return found
+        if time.time() > end:
+            picture("failed")
+            raise AssertionError(f"not on the screen: {texts}\nbut: {[value for value, _, _ in nodes()]}")
+
+
+def gone(text, seconds=20):
+    end = time.time() + seconds
+    while look(text):
+        assert time.time() < end, f"still on the screen: {text}"
+
+
+def tap(*texts, seconds=30, whole=False):
+    _, x, y = wait(*texts, seconds=seconds, whole=whole)
+    shell(f"input tap {x} {y}")
+
+
+def scroll_to(text):
+    for _ in range(6):
+        if look(text):
+            return
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        shell(f"input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 4 // 10} 300")
+        time.sleep(0.5)
+    wait(text, seconds=1)
+
+
+def open_app():
+    shell(f"am start -W -n {APP}/.ui.MainActivity")
+
+
+def has_vpn():
+    return "tun0" in shell("ip addr show tun0 2>&1") and "does not exist" not in shell("ip addr show tun0 2>&1")
+
+
+def wait_vpn(on, seconds=30):
+    end = time.time() + seconds
+    while has_vpn() != on:
+        assert time.time() < end, f"the VPN should be {'on' if on else 'off'}"
+        time.sleep(0.5)
+
+
+def ask_web():
+    """A page for the shell of the device, which goes through the VPN like any app."""
+    request = r"GET /generate_204 HTTP/1.0\r\nHost: www.gstatic.com\r\n\r\n"
+    return shell(f"printf '{request}' | timeout 10 nc -w 5 www.gstatic.com 80 2>&1 | head -n 1", timeout=30).strip()
+
+
+# ---------- The API ----------
+
+class Api:
+    slow = False
+    blocked = False
+    used = 58 * GIGA
+    expire = int(time.time()) + 17 * 86400 + 3600
+    version = "1.0"
+    required = False
+    asked = 0
+
+
+def config(kind, name, address, port, mask=None):
+    stream = {"network": "raw"}
+    if mask:
+        stream["finalmask"] = {"tcp": [{"type": mask, "settings": MASK}]}
+    return {
+        "type": kind, "remarks": name, "inbounds": [{"port": 10808}],
+        "outbounds": [
+            {"tag": "proxy", "protocol": "vless", "streamSettings": stream,
+             "settings": {"address": address, "port": port, "id": ID, "encryption": "none"}},
+            {"tag": "direct", "protocol": "freedom", "settings": {"domainStrategy": "UseIP"}},
+        ],
+        "routing": {"domainStrategy": "AsIs", "rules": [
+            {"type": "field", "domain": ["geosite:private"], "outboundTag": "direct"},
+            {"type": "field", "ip": ["geoip:ir"], "outboundTag": "direct"},
+            {"type": "field", "network": "tcp,udp", "outboundTag": "proxy"}]},
+    }
+
+
+SERVERS = [
+    config("vip", "🌐 VIP-Germany", "10.0.2.2", 20001),
+    config("vip", "🇳🇱 VIP-Netherlands", "10.0.2.2", 20001),
+    config("vip", "🔒 VIP-Silent", "10.0.2.2", 20002),
+    config("nim", "Nim1 نیم مصرف", "10.0.2.2", 20053, "whisper"),
+    config("nim", "Nim2 نیم مصرف", "127.0.0.1", 53, "echo"),
+]
+
+
+class Web(BaseHTTPRequestHandler):
+    def do_GET(self):
+        link = urlparse(self.path)
+        if link.path == "/other":
+            return self.answer(200, b"http://127.0.0.1:18082\n")
+        if link.path == "/goodping-test.apk":
+            return self.answer(200, open(NEWER_APK, "rb").read())
+        if link.path != "/app":
+            return self.answer(404, b"another page")
+        Api.asked += 1
+        if Api.slow and self.server.server_port == 18080:
+            time.sleep(8)
+        body = {"update": {"android": {"version": Api.version, "required": Api.required, "links": {
+            "x86_64": "http://127.0.0.1:18080/goodping-test.apk"}}}}
+        user = parse_qs(link.query).get("email", [None])[0]
+        if user is not None:
+            if user != "ali4821":
+                return self.answer(404, b"user not found")
+            body["account"] = {"email": user, "blocked": Api.blocked, "upload": 0, "download": Api.used,
+                               "total": 100 * GIGA, "expire": Api.expire}
+            body["servers"] = [] if Api.blocked else SERVERS
+        self.answer(200, json.dumps(body, ensure_ascii=False).encode())
+
+    def answer(self, code, body):
+        try:
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *args):
+        pass
+
+
+def reach():
+    """The device finds the API under its own address, as if it were there."""
+    for port in (18080, 18081, 18082):
+        adb("reverse", f"tcp:{port}", f"tcp:{port}")
+
+
+for port in (18080, 18081, 18082):
+    threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", port), Web).serve_forever, daemon=True).start()
+
+
+# ---------- The servers ----------
+
+def inbound(port, mask=None):
+    stream = {"network": "raw"}
+    if mask:
+        stream["finalmask"] = {"tcp": [{"type": mask, "settings": MASK}]}
+    return {"listen": "0.0.0.0", "port": port, "protocol": "vless", "streamSettings": stream,
+            "settings": {"clients": [{"id": ID}], "decryption": "none"}}
+
+
+ACCESS = os.path.abspath("access.log")
+open(ACCESS, "w").close()
+with open("server.json", "w") as file:
+    json.dump({"log": {"loglevel": "warning", "access": ACCESS}, "inbounds": [inbound(20001), inbound(20053, "whisper")],
+               "outbounds": [{"protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}}]}, file)
+server = subprocess.Popen([XRAY, "run", "-c", "server.json"], stdout=open("server.log", "w"), stderr=subprocess.STDOUT)
+
+# Echo talks in pings, which the network of the emulator doesn't carry: its server is on the device.
+with open("echo.json", "w") as file:
+    json.dump({"log": {"loglevel": "warning"}, "inbounds": [inbound(53, "echo")], "outbounds": [{"protocol": "freedom"}]}, file)
+
+
+def start_echo():
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    adb("push", XRAY, "/data/local/tmp/xray", timeout=120)
+    adb("push", "echo.json", "/data/local/tmp/echo.json")
+    shell("chmod 755 /data/local/tmp/xray")
+    shell("cd /data/local/tmp && (nohup ./xray run -c echo.json > echo.log 2>&1 &)")
+
+
+def seen(since=0):
+    """What has gone through the server here."""
+    with open(ACCESS) as log:
+        return log.readlines()[since:]
+
+
+# ---------- What a person does ----------
+
+def check_login():
+    say("the first start")
+    Api.slow = True
+    open_app()
+    wait("با ایمیل اشتراک خود وارد شوید")
+    picture("01-login")
+    tap("ورود", whole=True)
+    wait("ایمیل را وارد کنید")
+
+    say("a name that the API doesn't know, over the other address")
+    tap("ایمیل", whole=True)
+    shell("input text nobody")
+    shell("input keyevent 4")
+    begin = time.time()
+    tap("ورود", whole=True)
+    wait("این ایمیل پیدا نشد")
+    say(f"answered after {time.time() - begin:.1f} s")
+    picture("02-login-error")
+
+    say("the login")
+    Api.slow = False
+    tap("nobody")
+    shell("input keyevent 123")
+    shell("input keyevent " + " ".join(["67"] * 12))
+    shell("input text ali4821@goodping.com")
+    shell("input keyevent 66")
+    wait("VIP-Germany")
+    wait("۳ سرور")
+    picture("03-home")
+
+
+def check_pings():
+    say("the pings")
+    tap("تست پینگ همه")
+    wait("جواب نداد", seconds=45)
+    wait("تست پینگ همه", seconds=45)
+    picture("04-pings-vip")
+    vip = [value for value, _, _ in nodes() if value.endswith(" ms")]
+    tap("نیم مصرف", whole=True)
+    wait("Nim1")
+    picture("05-pings-nim")
+    nim = [value for value, _, _ in nodes() if value.endswith(" ms") or value == "جواب نداد"]
+    say(f"pings: VIP {vip}, half-price {nim}")
+    assert len(vip) == 2, vip
+    assert len(nim) == 2 and all(value.endswith(" ms") for value in nim), nim
+    tap("VIP", whole=True)
+    wait("VIP-Germany")
+
+
+def allow():
+    """Whatever Android asks before the first connection."""
+    for _ in range(3):
+        found = wait("Allow", "ALLOW", "OK", "متصل", "در حال اتصال", seconds=20)
+        if found[0] in ("Allow", "ALLOW", "OK"):
+            shell(f"input tap {found[1]} {found[2]}")
+            time.sleep(1.5)
+        else:
+            return
+
+
+def check_connection():
+    say("the first connection")
+    before = len(seen())
+    tap("اتصال", whole=True)
+    time.sleep(1)
+    picture("06-question")
+    allow()
+    wait("برای قطع بزنید")
+    picture("07-connected")
+    wait_vpn(True)
+    answer = ask_web()
+    say(f"through the VPN: {answer}")
+    assert "204" in answer, answer
+    log = seen(before)
+    assert any("gstatic" in line or ":80 " in line or "1.1.1.1:53" in line for line in log), log
+    say("last at the server: " + log[-1].split("accepted")[-1].strip())
+
+
+def check_secrets():
+    say("what others could find")
+    found = shell(f"grep -rl -e 10.0.2.2 -e {ID} /data/data/{APP} /data/user_de/0/{APP} 2>/dev/null")
+    assert not found.strip(), found
+    log = adb("logcat", "-d", timeout=120)
+    mine = [line for line in log.splitlines() if ID in line or "10.0.2.2" in line and "GoodPing" in line]
+    assert not mine, mine[:5]
+    config = shell(f"cat /data/data/{APP}/no_backup/tunnel.yaml")
+    port = re.search(r"port: (\d+)", config).group(1)
+    if SDK >= 29:
+        code = shell(f"curl -s -m 5 -o /dev/null -w '%{{http_connect}}' -x http://127.0.0.1:{port} https://www.gstatic.com/generate_204")
+        say(f"the local proxy without its password: {code}")
+        assert code.strip() == "407", code
+
+
+def check_other_servers():
+    say("a server that is silent")
+    tap("VIP-Silent")
+    wait("این سرور جواب نمی‌دهد", seconds=45)
+    wait_vpn(False)
+    picture("08-silent")
+    say("Whisper")
+    tap("نیم مصرف", whole=True)
+    tap("Nim1")
+    tap("اتصال", whole=True)
+    wait("برای قطع بزنید")
+    wait_vpn(True)
+    before = len(seen())
+    answer = ask_web()
+    assert "204" in answer and len(seen()) > before, answer
+    say("back to the first, without disconnecting")
+    tap("VIP", whole=True)
+    tap("VIP-Germany")
+    wait("VIP-Germany، برای قطع بزنید")
+    assert "204" in ask_web()
+
+
+def check_settings():
+    say("the settings")
+    tap("تنظیمات", whole=True)
+    wait("روزهای باقی‌مانده")
+    wait("آخرین دریافت")
+    time.sleep(1)
+    picture("09-settings")
+    scroll_to("نسخه‌ی v1.0")
+    picture("10-settings-end")
+
+
+def check_apps():
+    say("only one app through the VPN")
+    for _ in range(4):
+        if look("انتخاب برنامه‌ها"):
+            break
+        shell("input swipe 500 800 500 1500 300")
+    tap("انتخاب برنامه‌ها")
+    wait("همه‌ی برنامه‌های گوشی")
+    picture("11-apps-all")
+    tap("فقط این‌ها", whole=True)
+    wait("هنوز برنامه‌ای انتخاب نشده")
+    wait("Settings", seconds=30)
+    tap("Settings", whole=True)
+    wait("فقط برنامه‌هایی که انتخاب می‌کنید")
+    time.sleep(1)
+    picture("12-apps-only")
+    shell("input keyevent 4")
+    wait("فقط ۱ برنامه")
+    shell("input keyevent 4")
+    wait("برای قطع بزنید")
+    wait_vpn(True)
+    before = len(seen())
+    answer = ask_web()
+    assert "204" in answer, answer
+    assert not any("gstatic" in line for line in seen(before)) and len(seen(before)) == 0, seen(before)
+    say("the others go past it")
+
+    tap("تنظیمات", whole=True)
+    tap("انتخاب برنامه‌ها")
+    tap("همه جز این‌ها", whole=True)
+    shell("input keyevent 4")
+    wait("به‌جز ۱ برنامه")
+    shell("input keyevent 4")
+    wait("برای قطع بزنید")
+    before = len(seen())
+    assert "204" in ask_web() and len(seen(before)) > 0
+    tap("تنظیمات", whole=True)
+    tap("انتخاب برنامه‌ها")
+    tap("همه", whole=True)
+    shell("input keyevent 4")
+    shell("input keyevent 4")
+    wait("برای قطع بزنید")
+
+
+def check_outside():
+    say("the notification")
+    shell("input keyevent 3")
+    time.sleep(1)
+    shell("cmd statusbar expand-notifications")
+    time.sleep(2)
+    picture("13-notification")
+    found = look("قطع اتصال") or look("GoodPing", "VIP-Germany")
+    if found and "قطع" not in found[0]:
+        shell(f"input swipe {found[1]} {found[2]} {found[1]} {found[2] + 400} 300")
+        time.sleep(1)
+    tap("قطع اتصال", "قطع اتصال".upper())
+    wait_vpn(False)
+    shell("cmd statusbar collapse")
+    open_app()
+    wait("برای اتصال بزنید", seconds=20)
+
+    if SDK >= 29:
+        say("the tile")
+        tile = f"{APP}/{APP}.tunnel.QuickTile"
+        shell("input keyevent 3")
+        shell(f"cmd statusbar add-tile {tile}")
+        time.sleep(1)
+        shell("cmd statusbar expand-settings")
+        time.sleep(2)
+        shell(f"cmd statusbar click-tile {tile}")
+        wait_vpn(True)
+        time.sleep(2)
+        picture("14-tile")
+        shell("cmd statusbar collapse")
+        shell(f"cmd statusbar remove-tile {tile}")
+    else:
+        open_app()
+        tap("اتصال", whole=True)
+        wait_vpn(True)
+    open_app()
+    wait("برای قطع بزنید")
+
+
+def pid(process):
+    return shell(f"pidof {APP}{process}").strip()
+
+
+def check_faults():
+    say("the process of the VPN is killed")
+    before = pid(":vpn")
+    shell(f"kill -9 {before}")
+    end = time.time() + 60
+    while pid(":vpn") in ("", before) or not has_vpn():
+        assert time.time() < end, "the VPN hasn't come back"
+        time.sleep(1)
+    wait("برای قطع بزنید", seconds=40)
+    assert "204" in ask_web()
+
+    say("the app is swiped away")
+    shell("input keyevent 3")
+    shell(f"am kill {APP}")
+    time.sleep(2)
+    assert has_vpn() and "204" in ask_web()
+
+    if SDK >= 28:
+        say("another network")
+        shell("svc wifi disable")
+        time.sleep(8)
+        answer = ask_web()
+        say(f"without Wi-Fi: {answer!r}")
+        shell("svc wifi enable")
+        time.sleep(12)
+        answer = ask_web()
+        say(f"with Wi-Fi again: {answer!r}")
+        assert "204" in answer, answer
+    open_app()
+    wait("برای قطع بزنید")
+
+
+def check_loading():
+    say("the loading screen")
+    tap("قطع اتصال", whole=True)
+    wait("برای اتصال بزنید")
+    Api.slow = True
+    shell("input keyevent 3")
+    time.sleep(11)
+    shell(f"am start -n {APP}/.ui.MainActivity")
+    wait("در حال اتصال به اطلاعات کاربری", seconds=5)
+    picture("15-loading")
+    Api.slow = False
+    wait("VIP-Germany", seconds=30)
+
+
+def check_ends():
+    say("a banned account")
+    tap("اتصال", whole=True)
+    wait("برای قطع بزنید")
+    Api.blocked = True
+    tap("تنظیمات", whole=True)
+    wait("حساب شما مسدود شده است")
+    picture("16-banned")
+    wait_vpn(False)
+    tap("بستن", whole=True)
+    gone("حساب شما مسدود شده است")
+    Api.blocked = False
+
+    say("an account whose time is over, while the app is closed")
+    shell("input keyevent 4")
+    tap("اتصال", whole=True)
+    wait("برای قطع بزنید")
+    shell("input keyevent 3")
+    expire, Api.expire = Api.expire, int(time.time()) - 60
+    # By itself the VPN asks only every quarter of an hour. The app does it when it is opened again.
+    time.sleep(11)
+    open_app()
+    wait("زمان اشتراک شما تمام شده", seconds=20)
+    wait_vpn(False)
+    picture("17-time-over")
+    tap("بستن", whole=True)
+    Api.expire = expire
+    tap("اتصال", whole=True)
+    wait("برای قطع بزنید")
+    say("renewed, and connected again")
+
+
+def check_update():
+    say("a newer version")
+    Api.version = "1.1"
+    if SDK >= 26:
+        shell(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+    tap("تنظیمات", whole=True)
+    wait("نسخه‌ی جدید آماده است")
+    picture("18-update")
+    tap("بعداً آپدیت می‌کنم")
+    scroll_to("آپدیت به v1.1")
+    tap("آپدیت به v1.1")
+    tap("آپدیت", whole=True)
+    time.sleep(3)
+    picture("19-installer")
+    for _ in range(4):
+        found = wait("Update", "UPDATE", "INSTALL", "Install", "OPEN", "Open", "Done", seconds=60, whole=True)
+        if found[0].lower() in ("open", "done"):
+            break
+        shell(f"input tap {found[1]} {found[2]}")
+        time.sleep(3)
+    end = time.time() + 60
+    while "versionName=1.1" not in shell(f"dumpsys package {APP}"):
+        assert time.time() < end, "the update isn't installed"
+        time.sleep(1)
+    say("1.1 is installed")
+    shell("input keyevent 3")
+    open_app()
+    wait("VIP-Germany", seconds=30)
+    tap("تنظیمات", whole=True)
+    scroll_to("نسخه‌ی v1.1")
+    shell("input keyevent 4")
+
+    say("a version that is required")
+    Api.version, Api.required = "2.0", True
+    tap("تنظیمات", whole=True)
+    wait("باید برنامه را آپدیت کنید")
+    assert not look("بعداً آپدیت می‌کنم")
+    picture("20-update-required")
+    Api.version, Api.required = "1.1", False
+    shell(f"am force-stop {APP}")
+
+
+def check_start_of_the_device():
+    say("a start of the device")
+    open_app()
+    wait("VIP-Germany", seconds=30)
+    if look("برای اتصال بزنید"):
+        tap("اتصال", whole=True)
+    wait("برای قطع بزنید")
+    tap("تنظیمات", whole=True)
+    scroll_to("اتصال خودکار")
+    tap("اتصال خودکار")
+    time.sleep(1)
+    adb("reboot")
+    time.sleep(10)
+    adb("wait-for-device", timeout=300)
+    end = time.time() + 300
+    while shell("getprop sys.boot_completed").strip() != "1":
+        assert time.time() < end
+        time.sleep(2)
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    reach()
+    shell("input keyevent 82")
+    wait_vpn(True, seconds=120)
+    time.sleep(5)
+    assert "204" in ask_web()
+    open_app()
+    wait("برای قطع بزنید", seconds=60)
+
+
+def check_logout():
+    say("the logout")
+    tap("خروج از حساب")
+    wait("از حساب خارج می‌شوید؟")
+    picture("21-logout")
+    tap("خروج از حساب", whole=True) if not look("انصراف") else shell("input tap {1} {2}".format(*max(
+        (node for node in nodes() if node[0] == "خروج از حساب"), key=lambda node: node[2])))
+    wait("با ایمیل اشتراک خود وارد شوید")
+    wait_vpn(False)
+    left = shell(f"ls /data/data/{APP}/no_backup/goodping").split()
+    assert left == ["choices.json"], left
+
+
+def main():
+    start_echo()
+    shell("settings put global window_animation_scale 0")
+    shell("settings put secure show_ime_with_hard_keyboard 0")
+    shell("svc power stayon true")
+    shell("input keyevent 82")
+    reach()
+    adb("install", "-r", APK, timeout=180)
+    adb("logcat", "-c")
+    for check in (check_login, check_pings, check_connection, check_secrets, check_other_servers, check_settings,
+                  check_apps, check_outside, check_faults, check_loading, check_ends, check_update,
+                  check_start_of_the_device, check_logout):
+        check()
+    say("all of it works")
+
+
+try:
+    main()
+except BaseException:
+    picture("failed")
+    print("".join(open("server.log").readlines()[-20:]))
+    print(shell("tail -n 20 /data/local/tmp/echo.log"))
+    log = adb("logcat", "-d", timeout=120, check=False).splitlines()
+    print("\n".join([line for line in log if re.search(r"GoodPing|AndroidRuntime|goodping|DEBUG|GoLog", line)][-120:]))
+    raise
+finally:
+    server.kill()

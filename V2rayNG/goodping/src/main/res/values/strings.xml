@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">GoodPing VPN</string>
+
+    <!-- Login -->
+    <string name="login_text">با ایمیل اشتراک خود وارد شوید</string>
+    <string name="email">ایمیل</string>
+    <string name="login">ورود</string>
+    <string name="logging_in">در حال ورود…</string>
+    <string name="error_email_empty">ایمیل را وارد کنید</string>
+    <string name="error_email_unknown">این ایمیل پیدا نشد</string>
+    <string name="error_unreachable">به سرور وصل نشد. اینترنت را بررسی کنید و دوباره بزنید</string>
+
+    <!-- Loading -->
+    <string name="loading_title">در حال اتصال به اطلاعات کاربری…</string>
+    <string name="loading_text">اشتراک و سرورهای شما به‌روز می‌شوند</string>
+    <string name="loading_skip">ادامه با اطلاعات قبلی</string>
+
+    <!-- Home -->
+    <string name="tab_vip" translatable="false">VIP</string>
+    <string name="tab_nim">نیم مصرف</string>
+    <string name="on">متصل</string>
+    <string name="connecting">در حال اتصال…</string>
+    <string name="off">متصل نیست</string>
+    <string name="hint_on">%s، برای قطع بزنید</string>
+    <string name="hint_connecting">%s، برای لغو بزنید</string>
+    <string name="hint_off">برای اتصال بزنید</string>
+    <string name="connect">اتصال</string>
+    <string name="disconnect">قطع اتصال</string>
+    <string name="cancel_connecting">لغو اتصال</string>
+    <string name="problem_no_servers">سروری در این بخش نیست</string>
+    <string name="problem_server">این سرور جواب نمی‌دهد. سرور دیگری را امتحان کنید</string>
+    <string name="problem_core">اتصال شروع نشد. دوباره بزنید</string>
+    <string name="problem_permission">برای اتصال، اجازه‌ی VPN را بدهید</string>
+    <string name="problem_other_vpn">برنامه‌ی VPN دیگری روشن شد و اتصال قطع شد</string>
+    <string name="problem_dropped">اتصال قطع شد. دوباره وصل شوید</string>
+    <string name="problem_stale">اطلاعات جدید دریافت نشد. اطلاعات قبلی را می‌بینید</string>
+    <string name="server_count">%s سرور</string>
+    <string name="server_number">سرور %s</string>
+    <string name="test_all">تست پینگ همه</string>
+    <string name="testing">در حال تست…</string>
+    <string name="ping" translatable="false">%d ms</string>
+    <string name="silent">جواب نداد</string>
+    <string name="refreshing">در حال دریافت اطلاعات</string>
+
+    <!-- Settings -->
+    <string name="settings">تنظیمات</string>
+    <string name="back">برگشت</string>
+    <string name="days_left">روزهای باقی‌مانده</string>
+    <string name="traffic_left">حجم باقی‌مانده</string>
+    <string name="unlimited">نامحدود</string>
+    <string name="day_unit">روز</string>
+    <string name="gigabytes">گیگ</string>
+    <string name="megabytes">مگ</string>
+    <string name="unit_of_total">%1$s از %2$s %3$s</string>
+    <string name="until">تا %s</string>
+    <string name="no_end">بدون تاریخ پایان</string>
+    <string name="date">%1$s %2$s %3$s</string>
+    <string name="freshness_refreshing">در حال دریافت اطلاعات…</string>
+    <string name="freshness_stale">اطلاعات جدید دریافت نشد</string>
+    <string name="freshness_today">آخرین دریافت: ساعت %s</string>
+    <string name="freshness_day">آخرین دریافت: %1$s، ساعت %2$s</string>
+    <string name="refresh">به‌روزرسانی</string>
+    <string name="account">حساب شما</string>
+    <string name="logout">خروج از حساب</string>
+    <string name="version">نسخه‌ی v%s</string>
+    <string name="update_to">آپدیت به v%s</string>
+    <string name="connection_settings">تنظیمات اتصال</string>
+    <string name="apps_title">انتخاب برنامه‌ها (Per-app)</string>
+    <string name="apps_all">همه‌ی برنامه‌ها از VPN رد می‌شوند</string>
+    <string name="apps_only">فقط %s برنامه از VPN رد می‌شود</string>
+    <string name="apps_except">همه از VPN رد می‌شوند، به‌جز %s برنامه</string>
+    <string name="auto_start">اتصال خودکار</string>
+    <string name="auto_start_text">وقتی گوشی روشن می‌شود، خودش وصل شود</string>
+    <string name="always_on">VPN همیشه روشن</string>
+    <string name="always_on_text">تنظیمات VPN اندروید را باز می‌کند</string>
+    <string name="battery">اجرا در پس‌زمینه</string>
+    <string name="battery_text">تا گوشی برای صرفه‌جویی باتری، اتصال را قطع نکند</string>
+    <string name="battery_done">فعال است. گوشی اتصال را قطع نمی‌کند</string>
+    <string name="tile">دکمه‌ی اتصال در نوار بالای گوشی</string>
+    <string name="tile_text">کنار دکمه‌های وای‌فای و بلوتوث اضافه می‌شود</string>
+
+    <!-- Per app -->
+    <string name="apps_screen">انتخاب برنامه‌ها</string>
+    <string name="mode_all">همه</string>
+    <string name="mode_only">فقط این‌ها</string>
+    <string name="mode_except">همه جز این‌ها</string>
+    <string name="mode_all_text">همه‌ی برنامه‌های گوشی از VPN رد می‌شوند.</string>
+    <string name="mode_only_text">فقط برنامه‌هایی که انتخاب می‌کنید از VPN رد می‌شوند.</string>
+    <string name="mode_except_text">برنامه‌هایی که انتخاب می‌کنید از VPN رد نمی‌شوند.</string>
+    <string name="nothing_chosen">هنوز برنامه‌ای انتخاب نشده و همه از VPN رد می‌شوند.</string>
+    <string name="search">جستجوی برنامه</string>
+    <string name="no_app_found">برنامه‌ای پیدا نشد</string>
+
+    <!-- Pop-ups -->
+    <string name="banned">حساب شما مسدود شده است</string>
+    <string name="time_over">زمان اشتراک شما تمام شده</string>
+    <string name="traffic_over">حجم اشتراک شما تمام شده</string>
+    <string name="banned_text">برای پیگیری، در تلگرام به پشتیبانی پیام بدهید:</string>
+    <string name="renew_text">برای تمدید، در تلگرام به پشتیبانی پیام بدهید:</string>
+    <string name="support_id" translatable="false">\@goodpiing</string>
+    <string name="message_support">پیام به پشتیبانی</string>
+    <string name="close">بستن</string>
+    <string name="logout_question">از حساب خارج می‌شوید؟</string>
+    <string name="logout_text">برای ورود دوباره به ایمیل اشتراک نیاز دارید.</string>
+    <string name="cancel">انصراف</string>
+    <string name="update_available">نسخه‌ی جدید آماده است</string>
+    <string name="update_required">باید برنامه را آپدیت کنید</string>
+    <string name="update_available_text">نسخه‌ی شما v%1$s است و v%2$s آمده است.</string>
+    <string name="update_required_text">نسخه‌ی شما v%1$s است. برای ادامه‌ی استفاده، v%2$s را نصب کنید.</string>
+    <string name="update">آپدیت</string>
+    <string name="downloading">در حال دانلود… %s٪</string>
+    <string name="download_failed">دانلود نشد. دوباره بزنید یا با مرورگر دانلود کنید</string>
+    <string name="install_failed">نصب شروع نشد. دوباره بزنید یا با مرورگر دانلود کنید</string>
+    <string name="download_in_browser">دانلود با مرورگر</string>
+    <string name="update_later">بعداً آپدیت می‌کنم</string>
+    <string name="quit">بستن برنامه</string>
+
+    <!-- Notifications -->
+    <string name="channel_connection">وضعیت اتصال</string>
+    <string name="channel_messages">پیام‌های اشتراک</string>
+    <string name="dropped">اتصال قطع شد</string>
+    <string name="not_connected">اتصال برقرار نشد</string>
+    <string name="open_the_app">برای ادامه، برنامه را باز کنید</string>
+
+    <string-array name="months">
+        <item>فروردین</item>
+        <item>اردیبهشت</item>
+        <item>خرداد</item>
+        <item>تیر</item>
+        <item>مرداد</item>
+        <item>شهریور</item>
+        <item>مهر</item>
+        <item>آبان</item>
+        <item>آذر</item>
+        <item>دی</item>
+        <item>بهمن</item>
+        <item>اسفند</item>
+    </string-array>
+</resources>

@@ -1,0 +1,184 @@
+name: GoodPing VPN for Android
+
+# Builds the app for phones and tablets, tests it on emulators, and puts the packages into the
+# release of its version: v1.0 for the appVersion 1.0 in V2rayNG/goodping/build.gradle.kts.
+# A later build of the same version takes the place of the files there.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'V2rayNG/goodping/**'
+      - 'V2rayNG/gradle/**'
+      - 'V2rayNG/*.kts'
+      - 'xray-whisper/**'
+      - 'compile-*.sh'
+      - '.github/workflows/goodping.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: goodping-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v4
+      with:
+        log-accepted-android-sdk-licenses: false
+        cmdline-tools-version: '14742923'
+        packages: 'platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0 platform-tools'
+
+    # The native parts only change along with their sources. Until then the last ones are used.
+    - name: Find the last native parts
+      id: native
+      uses: actions/cache@v5
+      with:
+        path: |
+          V2rayNG/app/libs
+          server
+        key: native-${{ hashFiles('xray-whisper/**', 'compile-*.sh', 'AndroidLibXrayLite/**', 'hev-socks5-tunnel/**') }}
+
+    - name: Setup Go
+      if: steps.native.outputs.cache-hit != 'true'
+      uses: actions/setup-go@v7
+      with:
+        go-version: '1.27.x'
+        cache: false
+
+    # The NDK that AndroidLibXrayLite builds its releases with, and the one of v2rayNG for the rest.
+    - name: Build Xray and the tunnel
+      if: steps.native.outputs.cache-hit != 'true'
+      run: |
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        echo y | "$sdkmanager" --channel=0 --install "ndk;29.0.14206865" "ndk;30.0.16248370" > /dev/null
+        ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" bash ./compile-xray-whisper.sh
+        bash ./compile-xray-whisper.sh server
+        mkdir -p server && cp build/xray-whisper/xray server/
+        NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash ./compile-hevtun.sh
+        cp -r libs/* V2rayNG/app/libs/
+        find V2rayNG/app/libs server -type f -printf '%s %p\n'
+
+    - name: Find the last downloads of Gradle
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper
+        key: gradle-${{ hashFiles('V2rayNG/gradle/**', 'V2rayNG/goodping/build.gradle.kts') }}
+        restore-keys: gradle-
+
+    - name: Test the logic
+      working-directory: V2rayNG
+      run: |
+        echo "sdk.dir=${ANDROID_HOME}" > local.properties
+        chmod 755 gradlew
+        ./gradlew --console=plain :goodping:testDebugUnitTest
+
+    # Android installs an update only when it is signed with the same key. That key is in the secrets.
+    - name: Prepare the key
+      env:
+        KEYSTORE_BASE64: ${{ secrets.GOODPING_KEYSTORE }}
+        PASSWORD: ${{ secrets.GOODPING_KEYSTORE_PASSWORD }}
+      run: |
+        store="$RUNNER_TEMP/goodping.jks"
+        if [ -n "$KEYSTORE_BASE64" ]; then
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$store"
+          echo "GOODPING_OWN_KEY=true" >> "$GITHUB_ENV"
+        else
+          echo "::warning::There is no key in the secrets. This build has one of its own, and no other can update it."
+          PASSWORD=only-for-this-build
+          keytool -genkeypair -keystore "$store" -storepass "$PASSWORD" -keypass "$PASSWORD" -alias goodping \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=GoodPing VPN for trying out"
+        fi
+        {
+          echo "GOODPING_KEYSTORE=$store"
+          echo "GOODPING_KEYSTORE_PASSWORD=$PASSWORD"
+          echo "GOODPING_KEY_ALIAS=goodping"
+          echo "GOODPING_KEY_PASSWORD=$PASSWORD"
+        } >> "$GITHUB_ENV"
+
+    - name: Build the app
+      working-directory: V2rayNG
+      run: |
+        ./gradlew --console=plain :goodping:assembleRelease
+        mkdir -p ../out && cp goodping/build/outputs/apk/release/*.apk ../out/
+
+    - name: Look into the packages
+      run: |
+        tools="$ANDROID_HOME/build-tools/37.0.0"
+        for name in arm64v8:arm64-v8a armv7:armeabi-v7a; do
+          apk="out/goodping-${name%%:*}.apk"
+          abi="${name##*:}"
+          ls -l "$apk"
+          "$tools/apksigner" verify --print-certs "$apk" | head -n 2
+          "$tools/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application:|native-code)"
+          unzip -l "$apk" | awk '{print $1, $4}' | sort -rn | sed -n 2,12p
+          [ "$(unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sort -u)" = "lib/$abi/" ]
+          for file in libgojni.so libhev-socks5-tunnel.so; do
+            unzip -l "$apk" "lib/$abi/$file" > /dev/null
+          done
+          for word in finalmask/whisper; do
+            [ "$(unzip -p "$apk" "lib/$abi/libgojni.so" | grep -ac "$word" || true)" -gt 0 ]
+          done
+        done
+        version=$("$tools/aapt2" dump badging out/goodping-arm64v8.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+        echo "GOODPING_VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Build the same for an emulator
+      working-directory: V2rayNG
+      run: |
+        for version in "$GOODPING_VERSION" 1.1; do
+          ./gradlew --console=plain :goodping:assembleTrial -PABI_FILTERS=x86_64 -PAPP_VERSION="$version"
+          mkdir -p "../trial/$version" && cp goodping/build/outputs/apk/trial/*.apk "../trial/$version/"
+        done
+
+    - name: Use the app on Android 15
+      timeout-minutes: 25
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
+
+    # The oldest that the app is for.
+    - name: Use the app on Android 7
+      timeout-minutes: 25
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
+
+    # Pictures of the screens, to look at from the log.
+    - name: Print the pictures
+      if: always()
+      run: |
+        for file in pictures/*.png; do
+          [ -s "$file" ] || continue
+          convert "$file" -resize 540x "$file.jpg" 2> /dev/null || cp "$file" "$file.jpg"
+          echo "PICTURE $(basename "$file") $(base64 -w0 "$file.jpg")"
+        done
+
+    - name: Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag="v$GOODPING_VERSION"
+        notes="GoodPing VPN $GOODPING_VERSION"
+        if [ "$GOODPING_OWN_KEY" != true ]; then
+          notes="$notes — فقط برای امتحان: با کلید موقت امضا شده و نسخه‌های بعدی روی آن نصب نمی‌شوند."
+        fi
+        gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "GoodPing VPN $tag" --notes "$notes"
+        gh release edit "$tag" --notes "$notes"
+        gh release upload "$tag" out/*.apk --clobber
+        gh release view "$tag" --json assets --jq '.assets[] | "\(.size) \(.name)"'
