@@ -472,7 +472,7 @@ class AppModel(
     /** Once the account is banned, or its time or traffic runs out: disconnects, and says where to ask. */
     private fun checkBlock() {
         val block = block()
-        if (block != Block.None && block != lastBlock) {
+        if (block != Block.None && (block != lastBlock || tunnel.status != Status.Off)) {
             disconnect()
             showBlock()
         } else if (block == Block.None && (popup == Popup.Banned || popup == Popup.Renew)) {

@@ -432,6 +432,13 @@ class AppModelTest {
         assertEquals(Status.Off, model.now.status)
         assertEquals(Popup.Banned, model.now.popup)
 
+        // A connection that is there all the same, such as one from the background, ends too.
+        model.closePopup()
+        connection.state.value = Tunnel(Status.On, 99, "A")
+        model.tick().join()
+        assertEquals(Status.Off, model.now.status)
+        assertEquals(Popup.Banned, model.now.popup)
+
         // Closed, and back with the next try. The same after a login.
         model.closePopup()
         model.connect().join()

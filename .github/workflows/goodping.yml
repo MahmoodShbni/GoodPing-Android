@@ -154,6 +154,7 @@ jobs:
 
     # The oldest that the app is for.
     - name: Use the app on Android 7
+      if: ${{ !cancelled() }}
       timeout-minutes: 25
       run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
 

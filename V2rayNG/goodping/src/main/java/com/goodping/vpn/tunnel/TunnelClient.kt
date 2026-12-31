@@ -30,22 +30,38 @@ class TunnelClient(private val context: Context) {
     /** Of the last order. What the service says about an earlier one is over. */
     private var session = 0L
 
+    /** The order to stop came before the service could hear it. */
+    private var mustStop = false
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             service = Messenger(binder)
+            if (mustStop) hangUp()
             send(TunnelService.HELLO) { replyTo = me }
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            // Its process has ended. Android starts it again, and then it says how things are.
+            // Its process has ended, and with it the connection. Android brings it back, but takes its time.
             service = null
-            session = 0
+            val last = _state.value ?: return
+            when (last.status) {
+                Status.On -> start(last.name)
+                // Once more would only end the same way.
+                Status.Connecting -> {
+                    context.stopService(Intent(context, TunnelService::class.java))
+                    session = nextSession()
+                    _state.value = Tunnel(Status.Off, session, last.name, Failure.Core)
+                }
+
+                Status.Off -> {}
+            }
         }
     }
 
     fun open() {
         if (!isOpen) {
             session = 0
+            mustStop = false
             isOpen = context.bindService(
                 TunnelService.intent(context, TunnelService.WATCH), connection, Context.BIND_AUTO_CREATE
             )
@@ -64,6 +80,7 @@ class TunnelClient(private val context: Context) {
     /** Connects to the target in the settings, in place of a connection that there is. */
     fun start(name: String) {
         session = nextSession()
+        mustStop = false
         _state.value = Tunnel(Status.Connecting, session, name)
         val intent = TunnelService.intent(context, TunnelService.CONNECT).putExtra(TunnelService.SESSION, session)
         try {
@@ -77,6 +94,11 @@ class TunnelClient(private val context: Context) {
     fun stop() {
         session = nextSession()
         _state.value = Tunnel(Status.Off, session)
+        if (service == null) mustStop = isOpen else hangUp()
+    }
+
+    private fun hangUp() {
+        mustStop = false
         send(TunnelService.HANG_UP) { data.putLong(TunnelService.SESSION, session) }
     }
 

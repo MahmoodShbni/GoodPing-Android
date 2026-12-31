@@ -452,7 +452,11 @@ def check_apps():
     picture("11-apps-all")
     tap("فقط این‌ها", whole=True)
     wait("هنوز برنامه‌ای انتخاب نشده")
-    wait("Settings", seconds=30)
+    wait("Calendar", seconds=30)
+    tap("جستجوی برنامه")
+    shell("input text setti")
+    shell("input keyevent 4")
+    gone("Calendar")
     tap("Settings", whole=True)
     wait("فقط برنامه‌هایی که انتخاب می‌کنید")
     time.sleep(1)
@@ -493,7 +497,7 @@ def check_outside():
     shell("input keyevent 3")
     time.sleep(1)
     shell("cmd statusbar expand-notifications")
-    time.sleep(2)
+    time.sleep(4)
     picture("13-notification")
     found = look("قطع اتصال") or look("GoodPing", "VIP-Germany")
     if found and "قطع" not in found[0]:
@@ -531,23 +535,31 @@ def pid(process):
     return shell(f"pidof {APP}{process}").strip()
 
 
+def kill_vpn():
+    before = pid(":vpn")
+    shell(f"kill -9 {before}")
+    begin = time.time()
+    while pid(":vpn") in ("", before) or not has_vpn():
+        assert time.time() < begin + 120, f"the VPN hasn't come back, its process is {pid(':vpn')!r}"
+        time.sleep(0.5)
+    return time.time() - begin
+
+
 def check_faults():
     ready(True)
     say("the process of the VPN is killed")
-    before = pid(":vpn")
-    shell(f"kill -9 {before}")
-    end = time.time() + 60
-    while pid(":vpn") in ("", before) or not has_vpn():
-        assert time.time() < end, "the VPN hasn't come back"
-        time.sleep(1)
+    say(f"back after {kill_vpn():.0f} s")
     wait("برای قطع بزنید", seconds=40)
     assert "204" in ask_web()
 
-    say("the app is swiped away")
+    say("the app is closed")
     shell("input keyevent 3")
     shell(f"am kill {APP}")
     time.sleep(2)
     assert has_vpn() and "204" in ask_web()
+    say("the process of the VPN is killed again")
+    say(f"back after {kill_vpn():.0f} s")
+    assert "204" in ask_web()
 
     if SDK >= 28:
         say("another network")
@@ -712,6 +724,9 @@ def main():
         except Exception:
             say(f"FAILED {check.__name__}")
             traceback.print_exc(limit=2)
+            log = adb("logcat", "-d", timeout=120, check=False).splitlines()
+            print("\n".join([line[:300] for line in log if re.search(
+                r" GoodPing|ActivityManager: .*(goodping|crash)|FATAL|AndroidRuntime: .*goodping", line)][-25:]))
             picture(f"failed-{check.__name__}")
             failed.append(check.__name__)
     assert not failed, failed
