@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package xray.transport.internet.finalmask.whisper;
+option csharp_namespace = "Xray.Transport.Internet.Finalmask.Whisper";
+option go_package = "github.com/xtls/xray-core/transport/internet/finalmask/whisper";
+option java_package = "com.xray.transport.internet.finalmask.whisper";
+option java_multiple_files = true;
+
+message Config {
+  string domain = 1;
+  uint32 mtu = 2;
+  // The server's public key; empty = it is not checked.
+  string key = 3;
+  // Pings instead of DNS. The port of the server then only tells its nodes
+  // apart, and there is no domain.
+  bool echo = 4;
+}
