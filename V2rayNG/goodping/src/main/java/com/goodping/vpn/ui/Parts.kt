@@ -182,13 +182,14 @@ internal fun turning(millis: Int = 1200): State<Float> =
 @Composable
 internal fun Spinner(modifier: Modifier = Modifier) {
     val angle = turning()
-    Canvas(modifier.size(14.dp)) { arc(angle.value - 90, 260f, 2.dp.toPx()) }
+    val color = Palette.Accent
+    Canvas(modifier.size(14.dp)) { arc(color, angle.value - 90, 260f, 2.dp.toPx()) }
 }
 
 /** A part of the largest circle that fits. */
-internal fun DrawScope.arc(start: Float, sweep: Float, width: Float) {
+internal fun DrawScope.arc(color: Color, start: Float, sweep: Float, width: Float) {
     drawArc(
-        color = Palette.Accent,
+        color = color,
         startAngle = start,
         sweepAngle = sweep,
         useCenter = false,

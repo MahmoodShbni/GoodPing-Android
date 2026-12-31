@@ -2,4 +2,5 @@
 <resources>
     <color name="ground">#10151C</color>
     <color name="accent">#FFB547</color>
+    <color name="connected">#4BD88A</color>
 </resources>

@@ -299,6 +299,7 @@ private fun LoadingScreen(screen: Screen, model: AppModel) {
 @Composable
 private fun Comet(modifier: Modifier) {
     val angle = turning()
+    val accent = Palette.Accent
     Canvas(modifier) {
         val width = 4.dp.toPx()
         val radius = size.minDimension / 2 - 2.dp.toPx() - width / 2
@@ -310,12 +311,12 @@ private fun Comet(modifier: Modifier) {
                     0f to Color.Transparent,
                     0.3f to Palette.Purple.copy(alpha = 0f),
                     0.65f to Palette.Purple,
-                    1f to Palette.Accent,
+                    1f to accent,
                 ),
                 radius = radius,
                 style = Stroke(width),
             )
-            drawCircle(Palette.Accent, 5.dp.toPx(), center.copy(x = center.x + radius))
+            drawCircle(accent, 5.dp.toPx(), center.copy(x = center.x + radius))
         }
     }
 }
@@ -427,14 +428,20 @@ private fun Dial(screen: Screen, model: AppModel) {
         ) {
             if (screen.status == Status.Connecting) {
                 val angle = turning()
-                DialRing(false) { arc(angle.value - 90, 100f, it) }
+                val color = Palette.Accent
+                DialRing(false) { arc(color, angle.value - 90, 100f, it) }
             } else {
                 DialRing(isOn) {}
             }
             Icon(Icons.Power, null, Modifier.size(46.dp), if (isOn) Palette.Ink else Palette.Text)
         }
         Gap(10.dp)
-        Text(status(screen.status), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            status(screen.status),
+            color = if (isOn) Palette.Accent else Palette.Text,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
         Text(
             hint(screen),
             color = if (screen.hasError) Palette.Warning else Palette.Muted,
@@ -447,11 +454,13 @@ private fun Dial(screen: Screen, model: AppModel) {
 /** @param more is drawn on the ring, with a pen of the same width. */
 @Composable
 private fun DialRing(isOn: Boolean, more: DrawScope.(Float) -> Unit) {
+    val ring = if (isOn) Palette.Accent else Palette.Line
+    val face = if (isOn) Palette.Accent else Palette.Face
     Canvas(Modifier.fillMaxSize()) {
         val width = 6.dp.toPx()
-        drawCircle(if (isOn) Palette.Accent else Palette.Line, (size.minDimension - width) / 2, style = Stroke(width))
+        drawCircle(ring, (size.minDimension - width) / 2, style = Stroke(width))
         more(width)
-        drawCircle(if (isOn) Palette.Accent else Palette.Face, size.minDimension / 2 - 19.dp.toPx())
+        drawCircle(face, size.minDimension / 2 - 19.dp.toPx())
     }
 }
 

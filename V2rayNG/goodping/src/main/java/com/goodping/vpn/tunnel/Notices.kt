@@ -40,7 +40,7 @@ internal class Notices(private val context: Context) {
         }
         return NotificationCompat.Builder(context, CONNECTION)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(context.getColor(R.color.accent))
+            .setColor(context.getColor(if (tunnel.status == Status.On) R.color.connected else R.color.accent))
             .setContentTitle(context.getString(status))
             .setContentText(tunnel.name.ifEmpty { context.getString(R.string.app_name) })
             .setContentIntent(openApp())
