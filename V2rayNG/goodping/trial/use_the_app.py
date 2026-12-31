@@ -255,10 +255,18 @@ with open("echo.json", "w") as file:
                "outbounds": [{"protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}}]}, file)
 
 
+def become_root():
+    for _ in range(10):
+        adb("root", check=False)
+        time.sleep(3)
+        adb("wait-for-device")
+        if shell("id -u").strip() == "0":
+            return
+    raise AssertionError("adb doesn't become root")
+
+
 def start_echo():
-    adb("root")
-    time.sleep(3)
-    adb("wait-for-device")
+    become_root()
     adb("push", XRAY, "/data/local/tmp/xray", timeout=120)
     adb("push", "echo.json", "/data/local/tmp/echo.json")
     shell("chmod 755 /data/local/tmp/xray")
@@ -627,9 +635,7 @@ def check_start_of_the_device():
     while shell("getprop sys.boot_completed").strip() != "1":
         assert time.time() < end
         time.sleep(2)
-    adb("root", check=False)
-    time.sleep(3)
-    adb("wait-for-device")
+    become_root()
     reach()
     shell("input keyevent 82")
     wait_vpn(True, seconds=120)
