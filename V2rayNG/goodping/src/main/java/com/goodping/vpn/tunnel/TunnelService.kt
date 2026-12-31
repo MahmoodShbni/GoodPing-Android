@@ -182,8 +182,10 @@ class TunnelService : VpnService() {
         checkAccount(withContext(Dispatchers.IO) { app.settings.loadAnswer() })
         if (prepare(this@TunnelService) != null) throw Ended(Failure.Permission)
 
+        Log.i(TAG, "connecting, ${if (byUser) "as the user wants" else "by itself"}")
         val proxy = withContext(Dispatchers.IO) { newProxy() }
         startCore(target, proxy)
+        Log.i(TAG, "the core is there")
         if (byUser) {
             // The other apps keep their network until the server has answered.
             withTimeoutOrNull(PATIENCE) { reachServer() } ?: throw Ended(Failure.Server)
@@ -198,6 +200,7 @@ class TunnelService : VpnService() {
         try {
             if (!byUser) reachServer()
             show(tunnel.copy(status = Status.On, proxy = proxy))
+            Log.i(TAG, "connected")
             launch { watchAccount(proxy) }
             for (change in changes) {
                 // The new network needs a moment, and often it changes more than once.
@@ -352,6 +355,7 @@ class TunnelService : VpnService() {
     }
 
     private fun tearDown() {
+        Log.i(TAG, "cleaning up")
         core?.let { quietly { it.stop() } }
         core = null
         device?.let {
@@ -359,6 +363,7 @@ class TunnelService : VpnService() {
             quietly { it.close() }
         }
         device = null
+        Log.i(TAG, "clean")
     }
 
     /** One part that fails must not keep the others from ending. */

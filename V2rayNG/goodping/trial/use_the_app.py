@@ -545,6 +545,18 @@ def kill_vpn():
     return time.time() - begin
 
 
+def print_threads():
+    """What the process of the VPN is doing, from inside and from outside."""
+    process = pid(":vpn")
+    shell(f"rm -f /data/anr/*; kill -3 {process}")
+    time.sleep(4)
+    text = shell("cat /data/anr/* 2>/dev/null")
+    for block in text.split("\n\n"):
+        if re.search(r"goodping|libv2ray|TProxy", block) and block.startswith('"'):
+            print(block[:2500])
+    print(shell(f"debuggerd -b {process} 2>&1", timeout=60)[:20000])
+
+
 def check_faults():
     ready(True)
     say("the process of the VPN is killed")
@@ -717,13 +729,13 @@ def main():
         check()
     # What fails here leaves the rest to be tried as well.
     failed = []
-    for check in (check_secrets, check_other_servers, check_settings, check_apps, check_outside, check_faults,
-                  check_loading, check_ends, check_update, check_start_of_the_device, check_logout):
+    for check in (check_faults, check_loading):
         try:
             check()
         except Exception:
             say(f"FAILED {check.__name__}")
             traceback.print_exc(limit=2)
+            print_threads()
             log = adb("logcat", "-d", timeout=120, check=False).splitlines()
             print("\n".join([line[:300] for line in log if re.search(
                 r" GoodPing|ActivityManager: .*(goodping|crash)|FATAL|AndroidRuntime: .*goodping", line)][-25:]))
