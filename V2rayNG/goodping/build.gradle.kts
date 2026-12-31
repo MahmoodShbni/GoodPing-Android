@@ -33,6 +33,8 @@ android {
         // The page behind the second one holds nothing but another address of the API.
         buildConfigField("String", "API", "\"https://napi.sibdoni.com\"")
         buildConfigField("String", "API_BACKUP", "\"https://raw.githubusercontent.com/digikeln/digikeln/refs/heads/main/digikeln2\"")
+        // How often it is looked at whether the VPN is still there, in minutes.
+        buildConfigField("int", "KEEP_EVERY", "5")
 
         splits {
             abi {
@@ -63,12 +65,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("goodping")
         }
-        // The same as the release, with an API that runs on the computer of the test.
+        // The same as the release, with an API that runs on the computer of the test, and shorter to wait for.
         create("trial") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "API", "\"http://127.0.0.1:18080\"")
             buildConfigField("String", "API_BACKUP", "\"http://127.0.0.1:18081/other\"")
+            buildConfigField("int", "KEEP_EVERY", "1")
         }
     }
 

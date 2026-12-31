@@ -422,7 +422,7 @@ class TunnelService : VpnService() {
         private const val PATIENCE = 20_000L
         private const val SETTLING = 1_000L
         private const val CHECK_EVERY = 60_000L
-        private const val KEEP_EVERY = 5 * 60_000L
+        private const val KEEP_EVERY = BuildConfig.KEEP_EVERY * 60_000L
 
         /** In seconds. The open app asks more often. */
         private const val ASK_EVERY = 15 * 60

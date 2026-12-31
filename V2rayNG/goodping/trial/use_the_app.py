@@ -535,19 +535,18 @@ def pid(process):
     return shell(f"pidof {APP}{process}").strip()
 
 
-def kill_vpn(alarm=False):
+def alarms():
+    """The alarm that brings the VPN back, as Android lists those that are still to come."""
+    return [line.strip() for line in shell("dumpsys alarm").splitlines()
+            if line.strip().startswith("tag=") and f"{APP}.KEEP" in line]
+
+
+def kill_vpn(seconds):
     before = pid(":vpn")
     shell(f"kill -9 {before}")
     begin = time.time()
-    if alarm:
-        # Android may bring it back by itself. Else the alarm of the app does, and this is what it does.
-        time.sleep(15)
-        assert f"{APP}/.tunnel.TunnelService" in shell("dumpsys alarm") or pid(":vpn"), "there is no alarm"
-        say(f"by itself after 15 s: {has_vpn()}")
-        shell(f"am start-foreground-service -n {APP}/.tunnel.TunnelService -a {APP}.KEEP"
-              if SDK >= 26 else f"am startservice -n {APP}/.tunnel.TunnelService -a {APP}.KEEP")
     while pid(":vpn") in ("", before) or not has_vpn():
-        assert time.time() < begin + 120, f"the VPN hasn't come back, its process is {pid(':vpn')!r}"
+        assert time.time() < begin + seconds, f"the VPN hasn't come back, its process is {pid(':vpn')!r}, {alarms()}"
         time.sleep(0.5)
     return time.time() - begin
 
@@ -567,7 +566,7 @@ def print_threads():
 def check_faults():
     ready(True)
     say("the process of the VPN is killed")
-    say(f"back after {kill_vpn():.0f} s")
+    say(f"back after {kill_vpn(120):.0f} s")
     wait("برای قطع بزنید", seconds=40)
     assert "204" in ask_web()
 
@@ -577,12 +576,15 @@ def check_faults():
     time.sleep(2)
     assert has_vpn() and "204" in ask_web()
     say("the process of the VPN is killed again")
-    say(f"back after {kill_vpn(alarm=True):.0f} s")
+    # Android itself does it, or the alarm: that comes every minute in the trial, and up to a minute late.
+    assert alarms(), "there is no alarm"
+    say(f"back after {kill_vpn(240):.0f} s")
     time.sleep(3)
     assert "204" in ask_web()
-    shell(f"am start-foreground-service -n {APP}/.tunnel.TunnelService -a {APP}.KEEP" if SDK >= 26 else "true")
-    time.sleep(3)
-    assert has_vpn() and "204" in ask_web(), "the alarm disturbs the connection"
+    process = pid(":vpn")
+    say("the alarm comes while the VPN is there")
+    time.sleep(130)
+    assert pid(":vpn") == process and has_vpn() and "204" in ask_web(), "the alarm disturbs the connection"
 
     if SDK >= 28:
         say("another network")
@@ -721,6 +723,7 @@ def check_logout():
         (node for node in nodes() if node[0] == "خروج از حساب"), key=lambda node: node[2])))
     wait("با ایمیل اشتراک خود وارد شوید")
     wait_vpn(False)
+    assert not alarms(), "the alarm goes on without a VPN"
     left = shell(f"ls /data/data/{APP}/no_backup/goodping").split()
     assert left == ["choices.json"], left
 
