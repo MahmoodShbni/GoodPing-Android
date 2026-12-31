@@ -326,13 +326,14 @@ def check_pings():
 
 def allow():
     """Whatever Android asks before the first connection."""
-    for _ in range(3):
-        found = wait("Allow", "ALLOW", "OK", "متصل", "در حال اتصال", seconds=20)
-        if found[0] in ("Allow", "ALLOW", "OK"):
-            shell(f"input tap {found[1]} {found[2]}")
-            time.sleep(1.5)
-        else:
-            return
+    end = time.time() + 30
+    while not look("برای قطع بزنید"):
+        assert time.time() < end, [value for value, _, _ in nodes()]
+        for value, x, y in nodes():
+            if value in ("Allow", "ALLOW", "OK"):
+                shell(f"input tap {x} {y}")
+                time.sleep(1)
+                break
 
 
 def check_connection():
