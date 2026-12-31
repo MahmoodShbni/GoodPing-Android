@@ -20,7 +20,8 @@ from urllib.parse import parse_qs, urlparse
 APK, NEWER_APK, XRAY, PICTURES = sys.argv[1:5]
 APP = "com.goodping.vpn"
 ID = "01234567-89ab-cdef-0123-456789abcdef"
-MASK = {"key": "a key for the trial", "domain": "cdn.example.net"}
+# For this trial only.
+MASK = {"key": "Z29vZHBpbmctdHJpYWwta2V5LW9mLTMyLWJ5dGVzISE", "domain": "cdn.example.net"}
 GIGA = 1 << 30
 os.makedirs(PICTURES, exist_ok=True)
 
@@ -243,6 +244,8 @@ with open("server.json", "w") as file:
     json.dump({"log": {"loglevel": "warning", "access": ACCESS}, "inbounds": [inbound(20001), inbound(20053, "whisper")],
                "outbounds": [{"protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}}]}, file)
 server = subprocess.Popen([XRAY, "run", "-c", "server.json"], stdout=open("server.log", "w"), stderr=subprocess.STDOUT)
+time.sleep(2)
+assert server.poll() is None, open("server.log").read()
 
 # Echo talks in pings, which the network of the emulator doesn't carry: its server is on the device.
 with open("echo.json", "w") as file:
@@ -257,6 +260,8 @@ def start_echo():
     adb("push", "echo.json", "/data/local/tmp/echo.json")
     shell("chmod 755 /data/local/tmp/xray")
     shell("cd /data/local/tmp && (nohup ./xray run -c echo.json > echo.log 2>&1 &)")
+    time.sleep(2)
+    assert shell("pidof xray").strip(), shell("cat /data/local/tmp/echo.log")
 
 
 def seen(since=0):
