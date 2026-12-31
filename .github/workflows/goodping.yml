@@ -96,12 +96,42 @@ jobs:
         key: gradle-${{ hashFiles('V2rayNG/gradle/**', 'V2rayNG/goodping/build.gradle.kts') }}
         restore-keys: gradle-
 
+    - name: Find the version
+      run: |
+        echo "sdk.dir=${ANDROID_HOME}" > V2rayNG/local.properties
+        chmod 755 V2rayNG/gradlew
+        version=$(sed -n 's/.*gradleProperty("APP_VERSION").getOrElse("\([0-9.]*\)").*/\1/p' V2rayNG/goodping/build.gradle.kts)
+        echo "GOODPING_VERSION=${version:?}" >> "$GITHUB_ENV"
+
+    # What the emulators use has been tested already when nothing in it is new.
+    - name: Find the last trial
+      id: trial
+      uses: actions/cache/restore@v5
+      with:
+        path: trial
+        key: trial-${{ hashFiles('V2rayNG/goodping/src/**', 'V2rayNG/goodping/*.*', 'V2rayNG/gradle/**', 'V2rayNG/*.kts') }}-${{ steps.native.outputs.cache-primary-key }}
+
     - name: Test the logic
+      if: steps.trial.outputs.cache-hit != 'true'
+      working-directory: V2rayNG
+      run: ./gradlew --console=plain :goodping:testDebugUnitTest
+
+    # The release, and the one after it, with an API that runs on this computer.
+    - name: Build the trial
+      if: steps.trial.outputs.cache-hit != 'true'
       working-directory: V2rayNG
       run: |
-        echo "sdk.dir=${ANDROID_HOME}" > local.properties
-        chmod 755 gradlew
-        ./gradlew --console=plain :goodping:testDebugUnitTest
+        for version in "$GOODPING_VERSION" 1.1; do
+          ./gradlew --console=plain :goodping:assembleTrial -PABI_FILTERS=x86_64 -PAPP_VERSION="$version"
+          mkdir -p "../trial/$version" && cp goodping/build/outputs/apk/trial/*.apk "../trial/$version/"
+        done
+
+    - name: Keep the trial
+      if: steps.trial.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: trial
+        key: ${{ steps.trial.outputs.cache-primary-key }}
 
     - name: Keep the downloads of Gradle
       if: steps.gradle.outputs.cache-hit != 'true'
@@ -111,6 +141,31 @@ jobs:
           ~/.gradle/caches/modules-2
           ~/.gradle/wrapper
         key: ${{ steps.gradle.outputs.cache-primary-key }}
+
+    # The emulator needs a disk of its own.
+    - name: Make room
+      run: |
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell "$ANDROID_HOME"/ndk*
+        df -h /home/runner | tail -n 1
+
+    - name: Use the app on Android 15
+      timeout-minutes: 25
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
+
+    # The oldest that the app is for.
+    - name: Use the app on Android 7
+      timeout-minutes: 25
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
+
+    # Pictures of the screens, to look at from the log.
+    - name: Print the pictures
+      if: always()
+      run: |
+        for file in pictures/*.png; do
+          [ -s "$file" ] || continue
+          convert "$file" -resize 540x "$file.jpg" 2> /dev/null || cp "$file" "$file.jpg"
+          echo "PICTURE $(basename "$file") $(base64 -w0 "$file.jpg")"
+        done
 
     # Android installs an update only when it is signed with the same key. That key is in the secrets.
     - name: Prepare the key
@@ -158,41 +213,6 @@ jobs:
           for word in finalmask/whisper; do
             [ "$(unzip -p "$apk" "lib/$abi/libgojni.so" | grep -ac "$word" || true)" -gt 0 ]
           done
-        done
-        version=$("$tools/aapt2" dump badging out/goodping-arm64v8.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-        echo "GOODPING_VERSION=$version" >> "$GITHUB_ENV"
-
-    - name: Build the same for an emulator
-      working-directory: V2rayNG
-      run: |
-        for version in "$GOODPING_VERSION" 1.1; do
-          ./gradlew --console=plain :goodping:assembleTrial -PABI_FILTERS=x86_64 -PAPP_VERSION="$version"
-          mkdir -p "../trial/$version" && cp goodping/build/outputs/apk/trial/*.apk "../trial/$version/"
-        done
-
-    # The emulator needs a disk of its own.
-    - name: Make room
-      run: |
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell "$ANDROID_HOME"/ndk*
-        df -h /home/runner | tail -n 1
-
-    - name: Use the app on Android 15
-      timeout-minutes: 25
-      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
-
-    # The oldest that the app is for.
-    - name: Use the app on Android 7
-      timeout-minutes: 25
-      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
-
-    # Pictures of the screens, to look at from the log.
-    - name: Print the pictures
-      if: always()
-      run: |
-        for file in pictures/*.png; do
-          [ -s "$file" ] || continue
-          convert "$file" -resize 540x "$file.jpg" 2> /dev/null || cp "$file" "$file.jpg"
-          echo "PICTURE $(basename "$file") $(base64 -w0 "$file.jpg")"
         done
 
     - name: Release

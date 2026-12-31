@@ -54,6 +54,17 @@ def picture(name):
 
 def nodes():
     """What is on the screen: the text or the description of each element, and its middle."""
+    found = dump()
+    if any("isn't responding" in value and "GoodPing" not in value for value, _, _ in found):
+        for value, x, y in found:
+            if value in ("Wait", "WAIT"):
+                shell(f"input tap {x} {y}")
+                time.sleep(1)
+        found = dump()
+    return found
+
+
+def dump():
     for _ in range(5):
         shell("rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml")
         text = shell("cat /data/local/tmp/ui.xml")
@@ -634,6 +645,8 @@ def check_logout():
 
 def main():
     start_echo()
+    # The computer is slow for a phone, and Android complains about its own apps.
+    shell("settings put global hide_error_dialogs 1")
     shell("settings put global window_animation_scale 0")
     shell("settings put secure show_ime_with_hard_keyboard 0")
     shell("svc power stayon true")
