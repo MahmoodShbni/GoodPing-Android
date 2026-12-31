@@ -92,6 +92,8 @@ android {
     androidResources {
         // Only the texts of the app itself, which are in Persian. Those of the libraries come along.
         localeFilters += listOf("fa")
+        // Only the settings of v2rayNG ask for it.
+        ignoreAssetsPatterns += "geoip-only-cn-private.dat"
     }
 
     packaging {

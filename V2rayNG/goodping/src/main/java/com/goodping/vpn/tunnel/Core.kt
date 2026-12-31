@@ -7,6 +7,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
+import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
@@ -54,9 +56,33 @@ internal class Core private constructor(private val controller: CoreController) 
             if (!isReady) {
                 Seq.setContext(context.applicationContext)
                 val key = ByteArray(32).also(SecureRandom()::nextBytes)
-                Libv2ray.initCoreEnv(context.filesDir.path, Base64.encodeToString(key, Base64.NO_PADDING or Base64.NO_WRAP or Base64.URL_SAFE))
+                Libv2ray.initCoreEnv(geoFiles(context).path, Base64.encodeToString(key, Base64.NO_PADDING or Base64.NO_WRAP or Base64.URL_SAFE))
                 isReady = true
             }
+        }
+
+        /**
+         * The lists behind geosite and geoip in the routing of a server. The core wants them as files, so
+         * each version of the app unpacks its own. The process of the pings may do so at the same time.
+         */
+        private fun geoFiles(context: Context): File {
+            val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            val folder = File(context.noBackupFilesDir, "geo-$version")
+            if (folder.exists()) return folder
+            val next = File.createTempFile("next-", "", context.noBackupFilesDir)
+            try {
+                next.delete()
+                next.mkdir()
+                for (name in listOf("geoip.dat", "geosite.dat")) {
+                    context.assets.open(name).use { input -> File(next, name).outputStream().use(input::copyTo) }
+                }
+                if (!next.renameTo(folder) && !folder.exists()) throw IOException("can't unpack the lists")
+            } finally {
+                next.deleteRecursively()
+            }
+            context.noBackupFilesDir.listFiles { file -> file.name.startsWith("geo-") && file != folder }
+                ?.forEach { it.deleteRecursively() }
+            return folder
         }
     }
 
