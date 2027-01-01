@@ -24,6 +24,10 @@ on:
         description: Use the app on emulators first
         type: boolean
         default: false
+      only:
+        description: 'Only on this one, such as: 35 sidevpn'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -38,6 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 95
     env:
+      ONLY: ${{ inputs.only }}
       EMULATOR: ${{ inputs.emulator || contains(github.event.head_commit.message, '[emulator]') }}
     steps:
     - name: Checkout
@@ -161,15 +166,15 @@ jobs:
         df -h /home/runner | tail -n 1
 
     - name: Use the app on Android 15
-      if: env.EMULATOR == 'true'
+      if: env.EMULATOR == 'true' && (env.ONLY == '' || startsWith(env.ONLY, '35 '))
       timeout-minutes: 45
-      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION" trial/1.1 server/xray goodping sidevpn
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh "trial/$GOODPING_VERSION" trial/1.1 server/xray ${ONLY:-35 goodping sidevpn}
 
     # The oldest that the apps are for. What is special to it is the same in both.
     - name: Use the app on Android 7
-      if: ${{ env.EMULATOR == 'true' && !cancelled() }}
+      if: ${{ env.EMULATOR == 'true' && (env.ONLY == '' || startsWith(env.ONLY, '24 ')) && !cancelled() }}
       timeout-minutes: 25
-      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION" trial/1.1 server/xray sidevpn
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh "trial/$GOODPING_VERSION" trial/1.1 server/xray ${ONLY:-24 sidevpn}
 
     # Pictures of the screens, to look at from the log.
     - name: Print the pictures

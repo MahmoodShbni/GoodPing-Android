@@ -519,7 +519,12 @@ def check_outside():
     picture("13-notification")
     found = look("قطع اتصال") or look(TITLE, "VIP-Germany")
     if found and "قطع" not in found[0]:
-        shell(f"input swipe {found[1]} {found[2]} {found[1]} {found[2] + 400} 300")
+        # The arrow beside it, or a pull where there is none.
+        arrows = [(x, y) for value, x, y in nodes() if value == "Expand" and abs(y - found[2]) < 120]
+        if arrows:
+            shell("input tap {} {}".format(*arrows[0]))
+        else:
+            shell(f"input swipe {found[1]} {found[2]} {found[1]} {found[2] + 400} 300")
         time.sleep(1)
     tap("قطع اتصال", "قطع اتصال".upper())
     wait_vpn(False)

@@ -1,14 +1,14 @@
 #!/bin/bash
 # Starts an emulator with the given Android, and has use_the_app.py use the apps on it, one after the other.
 #
-#   on_an_emulator.sh API_LEVEL APKS NEWER_APKS XRAY BRAND...
+#   on_an_emulator.sh APKS NEWER_APKS XRAY API_LEVEL BRAND...
 #
 # In the folders APKS and NEWER_APKS are BRAND-test.apk.
 set -o errexit
 set -o nounset
 set -o pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-level="$1" apks="$(realpath "$2")" newer="$(realpath "$3")" xray="$(realpath "$4")"
+apks="$(realpath "$1")" newer="$(realpath "$2")" xray="$(realpath "$3")" level="$4"
 shift 4
 chmod 755 "$xray"
 pictures="$PWD/pictures"
