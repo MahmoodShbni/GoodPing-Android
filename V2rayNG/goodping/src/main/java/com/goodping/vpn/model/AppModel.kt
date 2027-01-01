@@ -78,6 +78,7 @@ class AppModel(
     private val api: AccountApi,
     private val connection: Connection,
     private val updater: Updater,
+    private val app: String,
     private val version: String,
     private val architecture: String,
     private val now: () -> Long,
@@ -432,7 +433,7 @@ class AppModel(
 
     /** Takes over what the API says about the versions of the app. */
     private fun announce(answer: ApiAnswer) {
-        val new = Update.find(answer.body, version, architecture)
+        val new = Update.find(answer.body, app, version, architecture)
         if (new == update) return
         val must = mustUpdate
         update = new

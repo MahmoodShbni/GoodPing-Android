@@ -31,13 +31,14 @@ fun interface AccountApi {
 }
 
 /**
+ * @param app which app this is, as each has updates of its own.
  * @param address where the API is.
  * @param backup a page with nothing but another address of the API, for when the first doesn't answer.
  */
-class Api(private val address: String, private val backup: String) : AccountApi {
+class Api(private val app: String, private val address: String, private val backup: String) : AccountApi {
 
     override suspend fun get(user: String?, proxy: LocalProxy?): ApiAnswer {
-        val link = link(address, user)
+        val link = link(address, app, user)
         var failure: UnreachableException? = null
         for (way in listOfNotNull(NO_PROXY, proxy)) {
             val through = way.takeIf { it !== NO_PROXY }
@@ -65,7 +66,7 @@ class Api(private val address: String, private val backup: String) : AccountApi 
         } catch (e: IOException) {
             throw UnreachableException(e)
         }
-        return if (code == 200) link(text, user) ?: throw UnreachableException() else throw UnreachableException()
+        return if (code == 200) link(text, app, user) ?: throw UnreachableException() else throw UnreachableException()
     }
 
     private suspend fun fetch(link: String, user: String?, proxy: LocalProxy?, timeout: Long): ApiAnswer {
@@ -115,7 +116,7 @@ class Api(private val address: String, private val backup: String) : AccountApi 
         }
 
         /** What to ask at an address, which may also be the one of the subscription. */
-        internal fun link(address: String, user: String?): String? {
+        internal fun link(address: String, app: String, user: String?): String? {
             var link = address.trim { it.isWhitespace() || it == '\uFEFF' }
             if (link.isEmpty()) return null
             if ("://" !in link) {
@@ -127,9 +128,9 @@ class Api(private val address: String, private val backup: String) : AccountApi 
                     link = link.dropLast(page.length)
                 }
             }
-            link += "/app"
+            link += "/app?app=$app"
             if (user != null) {
-                link += "?email=" + URLEncoder.encode(user, "UTF-8").replace("+", "%20")
+                link += "&email=" + URLEncoder.encode(user, "UTF-8").replace("+", "%20")
             }
             val uri = runCatching { URI(link) }.getOrNull() ?: return null
             return link.takeIf { uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrEmpty() }

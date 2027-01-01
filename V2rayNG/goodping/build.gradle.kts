@@ -1,6 +1,7 @@
 import com.android.build.api.variant.FilterConfiguration
 
-// GoodPing VPN. The app of v2rayNG stands next to it in :app, and shares its native libraries.
+// GoodPing VPN and SideVPN: the same app under two names. All that a brand has of its own is its flavor
+// below and its folder in src. The app of v2rayNG stands next to them in :app, and shares its native libraries.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -24,7 +25,6 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.goodping.vpn"
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode
@@ -46,6 +46,23 @@ android {
                 isUniversalApk = !providers.gradleProperty("ABI_FILTERS").isPresent
             }
         }
+    }
+
+    flavorDimensions += "brand"
+    productFlavors {
+        create("goodping") {
+            dimension = "brand"
+            applicationId = "com.goodping.vpn"
+            // On Telegram.
+            buildConfigField("String", "SUPPORT", "\"goodpiing\"")
+        }
+        create("sidevpn") {
+            dimension = "brand"
+            applicationId = "com.sidevpn"
+            buildConfigField("String", "SUPPORT", "\"SideVPNsupp1\"")
+        }
+        // By this name the API knows which updates to answer with.
+        configureEach { buildConfigField("String", "BRAND", "\"$name\"") }
     }
 
     signingConfigs {
@@ -138,7 +155,7 @@ androidComponents {
                 null -> "universal"
                 else -> "test"
             }
-            output.outputFileName.set("goodping-$name.apk")
+            output.outputFileName.set("${variant.flavorName}-$name.apk")
         }
     }
     // The package for all would hold what the libraries have for computers as well.

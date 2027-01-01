@@ -70,15 +70,15 @@ class AccountTest {
 
     @Test
     fun findsTheLink() {
-        fun link(address: String) = Api.link(address, "a&b c")
-        assertEquals("https://api.example.com/app?email=a%26b%20c", link("https://api.example.com"))
-        assertEquals("https://api.example.com/app?email=a%26b%20c", link("\uFEFFapi.example.com/\n"))
-        assertEquals("http://1.2.3.4:8080/app?email=a%26b%20c", link("http://1.2.3.4:8080"))
-        assertEquals("http://1.2.3.4:8080/app?email=a%26b%20c", link("http://1.2.3.4:8080/sub?email=USERNAME"))
-        assertEquals("https://example.com/api/app?email=a%26b%20c", link("https://example.com/api/app/"))
+        fun link(address: String) = Api.link(address, "sidevpn", "a&b c")
+        assertEquals("https://api.example.com/app?app=sidevpn&email=a%26b%20c", link("https://api.example.com"))
+        assertEquals("https://api.example.com/app?app=sidevpn&email=a%26b%20c", link("\uFEFFapi.example.com/\n"))
+        assertEquals("http://1.2.3.4:8080/app?app=sidevpn&email=a%26b%20c", link("http://1.2.3.4:8080"))
+        assertEquals("http://1.2.3.4:8080/app?app=sidevpn&email=a%26b%20c", link("http://1.2.3.4:8080/sub?email=USERNAME"))
+        assertEquals("https://example.com/api/app?app=sidevpn&email=a%26b%20c", link("https://example.com/api/app/"))
         assertNull(link(""))
         assertNull(link("<!DOCTYPE html>\n<html>"))
-        assertEquals("https://api.example.com/app", Api.link("api.example.com", null))
+        assertEquals("https://api.example.com/app?app=goodping", Api.link("api.example.com", "goodping", null))
     }
 
     @Test
@@ -93,16 +93,26 @@ class AccountTest {
     @Test
     fun findsTheUpdateForThisDevice() {
         val body = Samples.answer(version = "v1.1", required = true).body
-        assertEquals(Update("1.1", true, "https://dl.example/app.apk"), Update.find(body, "1.0", "arm64-v8a"))
-        assertNull(Update.find(body, "1.1", "arm64-v8a"))
+        assertEquals(Update("1.1", true, "https://dl.example/app.apk"), Update.find(body, "goodping", "1.0", "arm64-v8a"))
+        assertNull(Update.find(body, "goodping", "1.1", "arm64-v8a"))
         // No link for this one.
-        assertNull(Update.find(body, "1.0", "armeabi-v7a"))
-        assertNull(Update.find(body, "1.0", "x86_64"))
+        assertNull(Update.find(body, "goodping", "1.0", "armeabi-v7a"))
+        assertNull(Update.find(body, "goodping", "1.0", "x86_64"))
         // A mistake there must not keep anyone from connecting.
         for (wrong in listOf("", "[]", "{}", """{"update": 7}""", """{"update": {"android": {"version": "new", "links": {"a": "https://a.b"}}}}""")) {
-            assertNull(Update.find(wrong, "1.0", "a"), wrong)
+            assertNull(Update.find(wrong, "goodping", "1.0", "a"), wrong)
         }
-        assertNull(Update.find(Samples.answer(version = "1.1", link = "file:///a.apk").body, "1.0", "arm64-v8a"))
+        assertNull(Update.find(Samples.answer(version = "1.1", link = "file:///a.apk").body, "goodping", "1.0", "arm64-v8a"))
+    }
+
+    /** Not even from an API that doesn't know this app yet. */
+    @Test
+    fun leavesTheUpdateOfTheOtherAppAlone() {
+        val body = Samples.answer(version = "1.1", required = true).body
+        assertNull(Update.find(body, "sidevpn", "1.0", "arm64-v8a"))
+        val other = body.replaceFirst("{", "{\"app\": \"sidevpn\", ")
+        assertEquals("1.1", Update.find(other, "sidevpn", "1.0", "arm64-v8a")?.version)
+        assertNull(Update.find(other, "goodping", "1.0", "arm64-v8a"))
     }
 
     @Test

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.goodping.vpn.BuildConfig
 import com.goodping.vpn.R
 import com.goodping.vpn.account.Texts
 import com.goodping.vpn.model.AppModel
@@ -105,7 +106,7 @@ private fun SupportPopup(screen: Screen, model: AppModel) {
     ) {
         Gap(4.dp)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(stringResource(R.string.support_id), color = Palette.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("@${BuildConfig.SUPPORT}", color = Palette.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         Gap(20.dp)
         PrimaryButton(stringResource(R.string.message_support), { openSupport(context) })
@@ -174,7 +175,7 @@ private fun UpdatePopup(screen: Screen, model: AppModel, quit: () -> Unit) {
 
 /** Opens Telegram, or its page when it isn't installed. */
 private fun openSupport(context: Context) {
-    for (link in listOf("tg://resolve?domain=$SUPPORT", "https://t.me/$SUPPORT")) {
+    for (link in listOf("tg://resolve?domain=${BuildConfig.SUPPORT}", "https://t.me/${BuildConfig.SUPPORT}")) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()))
             return
@@ -183,5 +184,3 @@ private fun openSupport(context: Context) {
         }
     }
 }
-
-private const val SUPPORT = "goodpiing"

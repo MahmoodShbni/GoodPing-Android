@@ -12,13 +12,15 @@ import java.net.URI
 data class Update(val version: String, val required: Boolean, val link: String) {
     companion object {
         /**
+         * @param app the answer has to be for this app. One that names none is for GoodPing VPN, which was alone once.
          * @param architecture the first ABI of the device, which is also the name of its link.
          * @return null when the answer has nothing newer, or no link for this kind of device.
          */
-        fun find(body: String, current: String, architecture: String): Update? {
+        fun find(body: String, app: String, current: String, architecture: String): Update? {
             return try {
-                val android = (JsonParser.parseString(body) as? JsonObject)
-                    ?.getAsJsonObject("update")?.getAsJsonObject("android") ?: return null
+                val answer = JsonParser.parseString(body) as? JsonObject ?: return null
+                if ((answer.get("app").orNull()?.asString ?: "goodping") != app) return null
+                val android = answer.getAsJsonObject("update")?.getAsJsonObject("android") ?: return null
                 val version = android.get("version").orNull()?.asString?.trim().orEmpty()
                 val link = android.getAsJsonObject("links")?.get(architecture).orNull()?.asString?.trim().orEmpty()
                 if (compare(version, current) > 0 && isWebLink(link)) {

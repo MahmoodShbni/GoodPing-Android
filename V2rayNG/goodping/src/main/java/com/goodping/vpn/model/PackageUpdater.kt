@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.goodping.vpn.BuildConfig
 import com.goodping.vpn.account.Http
 import com.goodping.vpn.account.LocalProxy
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ class PackageUpdater(private val context: Context) : Updater {
     }
 
     override suspend fun download(link: String, version: String, proxy: LocalProxy?, onProgress: (Int) -> Unit): File {
-        val file = File(folder, "GoodPingVPN-$version.apk")
+        val file = File(folder, "${BuildConfig.BRAND}-$version.apk")
         // The user may have said no to the installer, and come back.
         if (withContext(Dispatchers.IO) { isNewer(file) }) return file
         withContext(Dispatchers.IO) {

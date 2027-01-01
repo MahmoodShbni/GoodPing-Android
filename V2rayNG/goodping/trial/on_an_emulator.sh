@@ -1,12 +1,15 @@
 #!/bin/bash
-# Starts an emulator with the given Android, and has use_the_app.py use the app on it.
+# Starts an emulator with the given Android, and has use_the_app.py use the apps on it, one after the other.
 #
-#   on_an_emulator.sh API_LEVEL APK NEWER_APK XRAY
+#   on_an_emulator.sh API_LEVEL APKS NEWER_APKS XRAY BRAND...
+#
+# In the folders APKS and NEWER_APKS are BRAND-test.apk.
 set -o errexit
 set -o nounset
 set -o pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-level="$1" apk="$(realpath "$2")" newer="$(realpath "$3")" xray="$(realpath "$4")"
+level="$1" apks="$(realpath "$2")" newer="$(realpath "$3")" xray="$(realpath "$4")"
+shift 4
 chmod 755 "$xray"
 pictures="$PWD/pictures"
 
@@ -36,6 +39,10 @@ kill -0 "$emulator" || { tail -n 50 "emulator$level.log"; exit 1; }
 timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
   || { tail -n 50 "emulator$level.log"; exit 1; }
 
-work="$(mktemp -d)"
-cd "$work"
-python3 -u "$here/use_the_app.py" "$apk" "$newer" "$xray" "$pictures"
+failed=
+for brand in "$@"; do
+  echo "---------- $brand ----------"
+  cd "$(mktemp -d)"
+  python3 -u "$here/use_the_app.py" "$brand" "$apks/$brand-test.apk" "$newer/$brand-test.apk" "$xray" "$pictures" || failed="$failed $brand"
+done
+[ -z "$failed" ] || { echo "failed:$failed"; exit 1; }

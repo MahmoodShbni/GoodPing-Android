@@ -39,11 +39,11 @@ class ApiTest {
     }
 
     private fun answer(page: String) = when (page) {
-        "/app" -> 200 to """{"update": {"android": {"version": "1.0"}}}"""
-        "/app?email=ali4821" -> 200 to Samples.answer().body
-        "/app?email=nobody" -> 404 to "<p>User not found</p>"
-        "/app?email=broken" -> 500 to "<p>user not found</p>"
-        "/app?email=strange" -> 200 to "<html>not the API</html>"
+        "/app?app=goodping" -> 200 to """{"update": {"android": {"version": "1.0"}}}"""
+        "/app?app=goodping&email=ali4821" -> 200 to Samples.answer().body
+        "/app?app=goodping&email=nobody" -> 404 to "<p>User not found</p>"
+        "/app?app=goodping&email=broken" -> 500 to "<p>user not found</p>"
+        "/app?app=goodping&email=strange" -> 200 to "<html>not the API</html>"
         else -> 404 to "<p>some other page</p>"
     }
 
@@ -57,15 +57,15 @@ class ApiTest {
     @Test
     fun asksTheApi(): Unit = runBlocking {
         Web(::answer).use { web ->
-            val api = Api(web.address, "")
+            val api = Api("goodping", web.address, "")
             assertEquals(Samples.answer(), api.get("ali4821", null))
             assertNull(api.get(null, null).user)
             assertEquals(UnknownUserException::class.java, error(api, "nobody"))
             for (user in listOf("broken", "strange", "other")) {
                 assertEquals(UnreachableException::class.java, error(api, user), user)
             }
-            assertEquals(UnreachableException::class.java, error(Api("http://127.0.0.1:1", ""), "a"))
-            assertEquals(UnreachableException::class.java, error(Api("", ""), "a"))
+            assertEquals(UnreachableException::class.java, error(Api("goodping", "http://127.0.0.1:1", ""), "a"))
+            assertEquals(UnreachableException::class.java, error(Api("goodping", "", ""), "a"))
         }
     }
 
@@ -79,15 +79,15 @@ class ApiTest {
             Web(::answer).use { web ->
                 Web { 200 to web.address + "\n" }.use { page ->
                     val begin = System.nanoTime()
-                    val answer = Api(silent.address, page.address + "/other").get("ali4821", null)
+                    val answer = Api("goodping", silent.address, page.address + "/other").get("ali4821", null)
                     val seconds = (System.nanoTime() - begin) / 1e9
                     over.complete(Unit)
                     assertEquals(Samples.answer(), answer)
                     assertTrue(seconds in 3.9..6.0, "after $seconds s")
 
                     // A server that gives an answer of its own, or none at all, doesn't take the time.
-                    assertEquals(answer, Api(page.address, page.address).get("ali4821", null))
-                    assertEquals(answer, Api("http://127.0.0.1:1", page.address).get("ali4821", null))
+                    assertEquals(answer, Api("goodping", page.address, page.address).get("ali4821", null))
+                    assertEquals(answer, Api("goodping", "http://127.0.0.1:1", page.address).get("ali4821", null))
                 }
 
                 // An unknown user is an answer.
@@ -96,13 +96,13 @@ class ApiTest {
                     isAsked = true
                     200 to ""
                 }.use { other ->
-                    assertEquals(UnknownUserException::class.java, error(Api(web.address, other.address), "nobody"))
+                    assertEquals(UnknownUserException::class.java, error(Api("goodping", web.address, other.address), "nobody"))
                 }
                 assertFalse(isAsked)
             }
         }
         Web { 200 to "<html>filtered</html>" }.use { wrong ->
-            assertEquals(UnreachableException::class.java, error(Api("http://127.0.0.1:1", wrong.address), "a"))
+            assertEquals(UnreachableException::class.java, error(Api("goodping", "http://127.0.0.1:1", wrong.address), "a"))
         }
     }
 }

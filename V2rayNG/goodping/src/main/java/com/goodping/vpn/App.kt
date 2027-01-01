@@ -10,7 +10,7 @@ import java.io.File
 class App : Application() {
     val settings by lazy { Settings(File(noBackupFilesDir, "goodping"), DeviceVault(noBackupFilesDir)) }
 
-    val api by lazy { Api(BuildConfig.API, BuildConfig.API_BACKUP) }
+    val api by lazy { Api(BuildConfig.BRAND, BuildConfig.API, BuildConfig.API_BACKUP) }
 }
 
 internal val Context.app: App get() = applicationContext as App

@@ -50,6 +50,7 @@ class AppModelTest {
             api = api,
             connection = connection,
             updater = updater,
+            app = "goodping",
             version = "1.0",
             architecture = "arm64-v8a",
             now = { now },

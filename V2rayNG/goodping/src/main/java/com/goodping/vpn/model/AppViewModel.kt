@@ -41,6 +41,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 pinger.ping(servers, onResult)
         },
         updater = PackageUpdater(application),
+        app = BuildConfig.BRAND,
         version = BuildConfig.VERSION_NAME,
         architecture = Build.SUPPORTED_ABIS[0],
         now = ::unixNow,

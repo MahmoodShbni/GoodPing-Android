@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Until the first screen is drawn. Everything else is in ui/Theme.kt. -->
-    <style name="Theme.GoodPing" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:colorBackground">@color/ground</item>
         <item name="android:statusBarColor">@color/ground</item>

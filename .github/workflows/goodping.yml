@@ -1,11 +1,11 @@
-name: GoodPing VPN for Android
+name: GoodPing VPN and SideVPN for Android
 
-# Builds the app for phones and tablets, and puts the packages into the release of its version: v1.0
-# for the appVersion 1.0 in V2rayNG/goodping/build.gradle.kts. A later build of the same version takes
-# the place of the files there.
+# Builds both apps for phones and tablets, and puts the packages into the releases of their version: v1.0
+# and sidevpn-v1.0 for the appVersion 1.0 in V2rayNG/goodping/build.gradle.kts. A later build of the same
+# version takes the place of the files there.
 #
 # With [emulator] in the message of the commit, or the box ticked under "Run workflow", it also uses the
-# app on two emulators first. That takes half an hour of the free minutes instead of ten.
+# apps on two emulators first. That takes an hour instead of ten minutes.
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
   build:
     name: Android
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 95
     env:
       EMULATOR: ${{ inputs.emulator || contains(github.event.head_commit.message, '[emulator]') }}
     steps:
@@ -125,7 +125,7 @@ jobs:
     - name: Test the logic
       if: env.EMULATOR != 'true' || steps.trial.outputs.cache-hit != 'true'
       working-directory: V2rayNG
-      run: ./gradlew --console=plain :goodping:testDebugUnitTest
+      run: ./gradlew --console=plain :goodping:testGoodpingDebugUnitTest
 
     # The release, and the one after it, with an API that runs on this computer.
     - name: Build the trial
@@ -134,7 +134,7 @@ jobs:
       run: |
         for version in "$GOODPING_VERSION" 1.1; do
           ./gradlew --console=plain :goodping:assembleTrial -PABI_FILTERS=x86_64 -PAPP_VERSION="$version"
-          mkdir -p "../trial/$version" && cp goodping/build/outputs/apk/trial/*.apk "../trial/$version/"
+          mkdir -p "../trial/$version" && cp goodping/build/outputs/apk/*/trial/*.apk "../trial/$version/"
         done
 
     - name: Keep the trial
@@ -162,14 +162,14 @@ jobs:
 
     - name: Use the app on Android 15
       if: env.EMULATOR == 'true'
-      timeout-minutes: 25
-      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
+      timeout-minutes: 45
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 35 "trial/$GOODPING_VERSION" trial/1.1 server/xray goodping sidevpn
 
-    # The oldest that the app is for.
+    # The oldest that the apps are for. What is special to it is the same in both.
     - name: Use the app on Android 7
       if: ${{ env.EMULATOR == 'true' && !cancelled() }}
       timeout-minutes: 25
-      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION/goodping-test.apk" trial/1.1/goodping-test.apk server/xray
+      run: bash V2rayNG/goodping/trial/on_an_emulator.sh 24 "trial/$GOODPING_VERSION" trial/1.1 server/xray sidevpn
 
     # Pictures of the screens, to look at from the log.
     - name: Print the pictures
@@ -208,47 +208,57 @@ jobs:
       working-directory: V2rayNG
       run: |
         ./gradlew --console=plain :goodping:assembleRelease
-        mkdir -p ../out && cp goodping/build/outputs/apk/release/*.apk ../out/
+        mkdir -p ../out && cp goodping/build/outputs/apk/*/release/*.apk ../out/
 
     - name: Look into the packages
       run: |
         tools="$ANDROID_HOME/build-tools/37.0.0"
-        all=out/goodping-universal.apk
         # The native parts of a package, with their checksums.
         content() { unzip -v "$1" "lib/$2/*" | awk '/lib\// {print $7, $8}' | sort; }
-        for name in arm64v8:arm64-v8a armv7:armeabi-v7a; do
-          apk="out/goodping-${name%%:*}.apk"
-          abi="${name##*:}"
-          ls -l "$apk"
-          "$tools/apksigner" verify --print-certs "$apk" | head -n 2
-          "$tools/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application:|native-code)"
-          unzip -l "$apk" | awk '{print $1, $4}' | sort -rn | sed -n 2,12p
-          [ "$(unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sort -u)" = "lib/$abi/" ]
-          for file in libgojni.so libhev-socks5-tunnel.so; do
-            unzip -l "$apk" "lib/$abi/$file" > /dev/null
+        look() {
+          local brand="$1" id="$2" label="$3" all="out/$1-universal.apk"
+          for name in arm64v8:arm64-v8a armv7:armeabi-v7a; do
+            apk="out/$brand-${name%%:*}.apk"
+            abi="${name##*:}"
+            ls -l "$apk"
+            "$tools/apksigner" verify --print-certs "$apk" | head -n 2
+            "$tools/aapt2" dump badging "$apk" > badging.txt
+            grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application:|native-code)" badging.txt
+            grep -q "^package: name='$id' " badging.txt
+            grep -q "^application: label='$label' " badging.txt
+            unzip -l "$apk" | awk '{print $1, $4}' | sort -rn | sed -n 2,12p
+            [ "$(unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sort -u)" = "lib/$abi/" ]
+            for file in libgojni.so libhev-socks5-tunnel.so; do
+              unzip -l "$apk" "lib/$abi/$file" > /dev/null
+            done
+            for word in finalmask/whisper; do
+              [ "$(unzip -p "$apk" "lib/$abi/libgojni.so" | grep -ac "$word" || true)" -gt 0 ]
+            done
+            content "$all" "$abi"
+            [ "$(content "$all" "$abi")" = "$(content "$apk" "$abi")" ]
           done
-          for word in finalmask/whisper; do
-            [ "$(unzip -p "$apk" "lib/$abi/libgojni.so" | grep -ac "$word" || true)" -gt 0 ]
-          done
-          content "$all" "$abi"
-          [ "$(content "$all" "$abi")" = "$(content "$apk" "$abi")" ]
-        done
-        # One for both, and nothing for computers.
-        ls -l "$all"
-        "$tools/apksigner" verify --print-certs "$all" | head -n 2
-        "$tools/aapt2" dump badging "$all" | grep -E "^(package|native-code|alt-native-code)"
-        [ "$(unzip -l "$all" | grep -oE 'lib/[^/]+/' | sort -u | xargs)" = "lib/arm64-v8a/ lib/armeabi-v7a/" ]
+          # One for both, and nothing for computers.
+          ls -l "$all"
+          "$tools/apksigner" verify --print-certs "$all" | head -n 2
+          "$tools/aapt2" dump badging "$all" | grep -E "^(package|native-code|alt-native-code)"
+          [ "$(unzip -l "$all" | grep -oE 'lib/[^/]+/' | sort -u | xargs)" = "lib/arm64-v8a/ lib/armeabi-v7a/" ]
+        }
+        look goodping com.goodping.vpn "GoodPing VPN"
+        look sidevpn com.sidevpn "SideVPN"
 
     - name: Release
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        tag="v$GOODPING_VERSION"
-        notes="GoodPing VPN $GOODPING_VERSION"
-        if [ "$GOODPING_OWN_KEY" != true ]; then
-          notes="$notes — فقط برای امتحان: با کلید موقت امضا شده و نسخه‌های بعدی روی آن نصب نمی‌شوند."
-        fi
-        gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "GoodPing VPN $tag" --notes "$notes"
-        gh release edit "$tag" --notes "$notes"
-        gh release upload "$tag" out/*.apk --clobber
-        gh release view "$tag" --json assets --jq '.assets[] | "\(.size) \(.name)"'
+        release() {
+          local tag="$1" title="$2 v$GOODPING_VERSION" notes="$2 $GOODPING_VERSION" files="$3"
+          if [ "$GOODPING_OWN_KEY" != true ]; then
+            notes="$notes — فقط برای امتحان: با کلید موقت امضا شده و نسخه‌های بعدی روی آن نصب نمی‌شوند."
+          fi
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          gh release edit "$tag" --notes "$notes"
+          gh release upload "$tag" out/$files-*.apk --clobber
+          gh release view "$tag" --json assets --jq '.assets[] | "\(.size) \(.name)"'
+        }
+        release "v$GOODPING_VERSION" "GoodPing VPN" goodping
+        release "sidevpn-v$GOODPING_VERSION" SideVPN sidevpn

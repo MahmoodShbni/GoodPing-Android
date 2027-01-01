@@ -1,0 +1,6 @@
+SideVPN is made from v2rayNG and comes under the GPL-3.0.
+Its source code: https://github.com/MahmoodShbni/GoodPing-Android
+It runs Xray (MPL-2.0, https://github.com/XTLS/Xray-core, with the changes in xray-whisper of the source above)
+through AndroidLibXrayLite (LGPL-3.0, https://github.com/2dust/AndroidLibXrayLite)
+and hev-socks5-tunnel (MIT, https://github.com/heiher/hev-socks5-tunnel).
+The font is Vazirmatn (OFL-1.1, https://github.com/rastikerdar/vazirmatn).

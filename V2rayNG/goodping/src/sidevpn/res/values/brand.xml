@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SideVPN</string>
+    <!-- Behind the logo, in the icon of the app. -->
+    <color name="icon_ground">#F4F6F9</color>
+</resources>

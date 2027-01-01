@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Uses the trial build of GoodPing VPN on the one device that adb sees, as a person would.
+"""Uses the trial build of GoodPing VPN or SideVPN on the one device that adb sees, as a person would.
 
-    use_the_app.py APK NEWER_APK XRAY PICTURES
+    use_the_app.py BRAND APK NEWER_APK XRAY PICTURES
+
+BRAND is goodping or sidevpn.
 
 The API that the app asks runs here, and so does the server: XRAY is what "compile-xray-whisper.sh
 server" builds. The device has to be an emulator, where 10.0.2.2 is this computer.
@@ -18,8 +20,13 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-APK, NEWER_APK, XRAY, PICTURES = sys.argv[1:5]
-APP = "com.goodping.vpn"
+BRAND, APK, NEWER_APK, XRAY, PICTURES = sys.argv[1:6]
+APP, TITLE, SUPPORT = {
+    "goodping": ("com.goodping.vpn", "GoodPing VPN", "@goodpiing"),
+    "sidevpn": ("com.sidevpn", "SideVPN", "@SideVPNsupp1"),
+}[BRAND]
+# The code of both.
+CODE = "com.goodping.vpn"
 ID = "01234567-89ab-cdef-0123-456789abcdef"
 # Without a key: the server of the trial makes a new one at each start, unlike those with V2bX.
 MASK = {"domain": "cdn.example.net"}
@@ -49,7 +56,7 @@ def say(text):
 
 
 def picture(name):
-    file = f"{PICTURES}/{SDK}-{name}.png"
+    file = f"{PICTURES}/{BRAND}-{SDK}-{name}.png"
     with open(file, "wb") as output:
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=output, timeout=60)
 
@@ -57,7 +64,7 @@ def picture(name):
 def nodes():
     """What is on the screen: the text or the description of each element, and its middle."""
     found = dump()
-    if any("isn't responding" in value and "GoodPing" not in value for value, _, _ in found):
+    if any("isn't responding" in value and TITLE not in value for value, _, _ in found):
         for value, x, y in found:
             if value in ("Wait", "WAIT"):
                 shell(f"input tap {x} {y}")
@@ -123,7 +130,7 @@ def scroll_to(text):
 
 
 def open_app():
-    shell(f"am start -W -n {APP}/.ui.MainActivity")
+    shell(f"am start -W -n {APP}/{CODE}.ui.MainActivity")
 
 
 def has_vpn():
@@ -152,6 +159,8 @@ class Api:
     renewed = expire = int(time.time()) + 17 * 86400 + 3600
     installed = version = "1.0"
     required = False
+    # The answer is for the other app.
+    foreign = False
     asked = 0
 
 
@@ -187,16 +196,24 @@ class Web(BaseHTTPRequestHandler):
         link = urlparse(self.path)
         if link.path == "/other":
             return self.answer(200, b"http://127.0.0.1:18082\n")
-        if link.path == "/goodping-test.apk":
+        if link.path == "/newer.apk":
             return self.answer(200, open(NEWER_APK, "rb").read())
         if link.path != "/app":
             return self.answer(404, b"another page")
         Api.asked += 1
         if Api.slow and self.server.server_port == 18080:
             time.sleep(8)
-        body = {"update": {"android": {"version": Api.version, "required": Api.required, "links": {
-            "x86_64": "http://127.0.0.1:18080/goodping-test.apk"}}}}
-        user = parse_qs(link.query).get("email", [None])[0]
+        asked = {key: values[0] for key, values in parse_qs(link.query).items()}
+        if asked.get("app") != BRAND:
+            return self.answer(400, b"no such app")
+        body = {"app": BRAND, "update": {"android": {"version": Api.version, "required": Api.required, "links": {
+            "x86_64": "http://127.0.0.1:18080/newer.apk"}}}}
+        if Api.foreign and BRAND == "goodping":
+            body["app"] = "sidevpn"
+        elif Api.foreign:
+            # An API from before this app.
+            del body["app"]
+        user = asked.get("email")
         if user is not None:
             if user != "ali4821":
                 return self.answer(404, b"user not found")
@@ -285,7 +302,7 @@ def seen(since=0):
 
 def ready(connected):
     """The home screen, with or without a connection, whatever has been before."""
-    Api.slow, Api.blocked, Api.required, Api.version = False, False, False, Api.installed
+    Api.slow, Api.blocked, Api.required, Api.foreign, Api.version = False, False, False, False, Api.installed
     Api.expire = Api.renewed
     shell("cmd statusbar collapse")
     open_app()
@@ -318,6 +335,7 @@ def check_login():
     Api.slow = True
     open_app()
     wait("با ایمیل اشتراک خود وارد شوید")
+    wait(TITLE, whole=True)
     picture("01-login")
     tap("ورود", whole=True)
     wait("ایمیل را وارد کنید")
@@ -499,7 +517,7 @@ def check_outside():
     shell("cmd statusbar expand-notifications")
     time.sleep(4)
     picture("13-notification")
-    found = look("قطع اتصال") or look("GoodPing", "VIP-Germany")
+    found = look("قطع اتصال") or look(TITLE, "VIP-Germany")
     if found and "قطع" not in found[0]:
         shell(f"input swipe {found[1]} {found[2]} {found[1]} {found[2] + 400} 300")
         time.sleep(1)
@@ -511,7 +529,7 @@ def check_outside():
 
     if SDK >= 29:
         say("the tile")
-        tile = f"{APP}/{APP}.tunnel.QuickTile"
+        tile = f"{APP}/{CODE}.tunnel.QuickTile"
         shell("input keyevent 3")
         shell(f"cmd statusbar add-tile {tile}")
         time.sleep(1)
@@ -537,8 +555,13 @@ def pid(process):
 
 def alarms():
     """The alarm that brings the VPN back, as Android lists those that are still to come."""
-    return [line.strip() for line in shell("dumpsys alarm").splitlines()
-            if line.strip().startswith("tag=") and f"{APP}.KEEP" in line]
+    found, owner = [], ""
+    for line in map(str.strip, shell("dumpsys alarm").splitlines()):
+        if "Alarm{" in line:
+            owner = line
+        elif line.startswith("tag=") and f"{CODE}.KEEP" in line and APP in owner:
+            found.append(line)
+    return found
 
 
 def kill_vpn(seconds):
@@ -607,7 +630,7 @@ def check_loading():
     Api.slow = True
     shell("input keyevent 3")
     time.sleep(11)
-    shell(f"am start -n {APP}/.ui.MainActivity")
+    shell(f"am start -n {APP}/{CODE}.ui.MainActivity")
     wait("در حال اتصال به اطلاعات کاربری", seconds=5)
     picture("15-loading")
     Api.slow = False
@@ -620,6 +643,7 @@ def check_ends():
     Api.blocked = True
     tap("تنظیمات", whole=True)
     wait("حساب شما مسدود شده است")
+    wait(SUPPORT, whole=True)
     picture("16-banned")
     wait_vpn(False)
     tap("بستن", whole=True)
@@ -646,6 +670,20 @@ def check_ends():
 
 
 def check_update():
+    ready(True)
+    say("an update of the other app")
+    Api.foreign, Api.version, Api.required = True, "9.9", True
+    before = Api.asked
+    tap("تنظیمات", whole=True)
+    end = time.time() + 20
+    while Api.asked == before:
+        assert time.time() < end, "the app doesn't ask"
+        time.sleep(0.5)
+    time.sleep(3)
+    wait("روزهای باقی‌مانده")
+    assert has_vpn() and not look("باید برنامه را آپدیت کنید")
+    shell("input keyevent 4")
+
     ready(False)
     say("a newer version")
     Api.version = "1.1"
@@ -753,7 +791,7 @@ def main():
             print_threads()
             log = adb("logcat", "-d", timeout=120, check=False).splitlines()
             print("\n".join([line[:300] for line in log if re.search(
-                r" GoodPing|ActivityManager: (Start proc|Process|Scheduling).*goodping|FATAL|AndroidRuntime: .*goodping", line)][-40:]))
+                r" GoodPing|ActivityManager: (Start proc|Process|Scheduling).*(goodping|sidevpn)|FATAL|AndroidRuntime: .*goodping", line)][-40:]))
             picture(f"failed-{check.__name__}")
             failed.append(check.__name__)
     assert not failed, failed

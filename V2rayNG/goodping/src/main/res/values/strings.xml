@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">GoodPing VPN</string>
-
     <!-- Login -->
     <string name="login_text">با ایمیل اشتراک خود وارد شوید</string>
     <string name="email">ایمیل</string>
@@ -98,7 +96,6 @@
     <string name="traffic_over">حجم اشتراک شما تمام شده</string>
     <string name="banned_text">برای پیگیری، در تلگرام به پشتیبانی پیام بدهید:</string>
     <string name="renew_text">برای تمدید، در تلگرام به پشتیبانی پیام بدهید:</string>
-    <string name="support_id" translatable="false">\@goodpiing</string>
     <string name="message_support">پیام به پشتیبانی</string>
     <string name="close">بستن</string>
     <string name="logout_question">از حساب خارج می‌شوید؟</string>

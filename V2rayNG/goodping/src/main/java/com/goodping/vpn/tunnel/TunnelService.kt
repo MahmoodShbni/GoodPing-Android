@@ -367,7 +367,7 @@ class TunnelService : VpnService() {
     /** Whoever has the app open sees it there. */
     private fun checkAccount(kept: KeptAnswer?) {
         if (kept == null) throw Ended(Failure.Account)
-        val update = Update.find(kept.answer.body, BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS[0])
+        val update = Update.find(kept.answer.body, BuildConfig.BRAND, BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS[0])
         val title = when {
             update?.required == true -> R.string.update_required
             else -> when (kept.answer.toAccount().block(unixNow())) {

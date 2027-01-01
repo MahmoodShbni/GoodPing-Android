@@ -37,7 +37,7 @@
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security"
         android:supportsRtl="true"
-        android:theme="@style/Theme.GoodPing"
+        android:theme="@style/Theme.App"
         tools:targetApi="tiramisu">
 
         <activity
